@@ -231,7 +231,25 @@ public sealed class NuanceLiveSessionToolTests
         await kit.Failures.WaitForAsync(_ => true);
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => kit.Session.SendToolResultAsync("del_1_c1", Weather()));
-        await Assert.ThrowsAsync<InvalidOperationException>(() => kit.Session.SendToolResultAsync("del_1_c2", Weather()));
+        await Assert.ThrowsAsync<ArgumentException>(() => kit.Session.SendToolResultAsync("del_1_c2", Weather()));
+        Assert.Equal(2, kit.Transport.Sent.Count);
+    }
+
+    [Fact]
+    public async Task ACallRepeatedAfterItsRoundFailedIsRaisedAgain()
+    {
+        await using var kit = await SessionTestKit.CreateStartedAsync();
+        kit.Transport.ReceiveEvent(Created("resp_1"));
+        kit.Transport.ReceiveEvent(FunctionCall("del_1_c1", "get_weather", "{}"));
+        kit.Transport.ReceiveEvent(Failed());
+        await kit.Failures.WaitForAsync(_ => true);
+
+        kit.Transport.ReceiveEvent(Created("resp_2"));
+        kit.Transport.ReceiveEvent(FunctionCall("del_1_c1", "get_weather", "{}"));
+        await kit.ReceiveAndWaitAsync(Completed("resp_2"), "resp_2:completed");
+        await kit.Session.SendToolResultAsync("del_1_c1", Weather());
+
+        Assert.Equal(2, kit.Calls.Items.Count);
         Assert.Equal(2, kit.Transport.Sent.Count);
     }
 
@@ -342,4 +360,23 @@ public sealed class NuanceLiveSessionToolTests
                 },
             },
         }.ToJsonString();
+
+    [Fact]
+    public async Task CancellingTheWaitStillSendsTheRound()
+    {
+        await using var kit = await SessionTestKit.CreateStartedAsync();
+        kit.Transport.ReceiveEvent(Created("resp_1"));
+        kit.Transport.ReceiveEvent(FunctionCall("del_1_c1", "get_weather", "{}"));
+        await kit.ReceiveAndWaitAsync(Completed("resp_1"), "resp_1:completed");
+        kit.Transport.PublishGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var stop = new CancellationTokenSource();
+
+        var sending = kit.Session.SendToolResultAsync("del_1_c1", Weather(), cancellationToken: stop.Token);
+        await stop.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => sending);
+        kit.Transport.PublishGate.SetResult();
+
+        await kit.Transport.WaitForSentAsync(2);
+        Assert.Equal("response.create", kit.Transport.Sent[1].Json["type"]!.GetValue<string>());
+    }
 }

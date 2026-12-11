@@ -331,11 +331,13 @@ public sealed class NuanceLiveSession : IAsyncDisposable
     /// unless the session is disposed.
     /// </param>
     /// <exception cref="ArgumentException">
-    /// The call is unknown, or the output is over 24,000 characters or has more than 4 images.
+    /// The call is unknown (including one whose round failed, or one answered more than 1,024 calls ago), or the output
+    /// is over 24,000 characters or has more than 4 images.
     /// </exception>
     /// <exception cref="InvalidOperationException">
-    /// The call already has a result, its round was already sent or failed, or the session has not started.
+    /// The call already has a result, its round was already sent, or the session has not started.
     /// </exception>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> stopped the wait.</exception>
     /// <remarks>
     /// When sending the round's results fails, <see cref="BackgroundError"/> is raised and the exception is rethrown.
     /// A round whose send failed is not sent again.
@@ -360,11 +362,22 @@ public sealed class NuanceLiveSession : IAsyncDisposable
             }
 
             throw finished
-                ? new InvalidOperationException($"The tool call '{callId}' was already answered or its round failed.")
+                ? new InvalidOperationException($"The tool call '{callId}' was already answered.")
                 : new ArgumentException($"No tool call has the id '{callId}'.", nameof(callId));
         }
 
-        return batch is null ? Task.CompletedTask : SendTakenResultsAsync(batch).WaitAsync(cancellationToken);
+        if (batch is null)
+        {
+            return Task.CompletedTask;
+        }
+
+        var send = SendTakenResultsAsync(batch);
+        _ = send.ContinueWith(
+            static task => _ = task.Exception,
+            CancellationToken.None,
+            TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default);
+        return send.WaitAsync(cancellationToken);
     }
 
     /// <summary>
@@ -557,7 +570,7 @@ public sealed class NuanceLiveSession : IAsyncDisposable
                     if (_openRounds.Remove(delegationId, out var failed))
                     {
                         failed.Dropped = true;
-                        ForgetCalls(failed);
+                        ForgetCalls(failed, remember: false);
                     }
 
                     return new ToolUpdate(null, true, null);
@@ -679,12 +692,12 @@ public sealed class NuanceLiveSession : IAsyncDisposable
         }
     }
 
-    private void ForgetCalls(ToolRound round)
+    private void ForgetCalls(ToolRound round, bool remember)
     {
         foreach (var pending in round.Calls)
         {
             _calls.Remove(pending.Call.CallId);
-            if (_finishedCallIds.Add(pending.Call.CallId))
+            if (remember && _finishedCallIds.Add(pending.Call.CallId))
             {
                 _finishedOrder.Enqueue(pending.Call.CallId);
                 if (_finishedOrder.Count > MaxRememberedCallIds)
@@ -704,7 +717,7 @@ public sealed class NuanceLiveSession : IAsyncDisposable
         }
 
         round.Sent = true;
-        ForgetCalls(round);
+        ForgetCalls(round, remember: true);
         if (_openRounds.TryGetValue(round.DelegationId, out var open) && ReferenceEquals(open, round))
         {
             _openRounds.Remove(round.DelegationId);

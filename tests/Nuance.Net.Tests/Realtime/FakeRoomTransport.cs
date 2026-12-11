@@ -47,6 +47,9 @@ internal sealed class FakeRoomTransport : IRoomTransport
 
     public Exception? PublishFailure { get; set; }
 
+    /// <summary>When set, publishes wait for it before they are recorded.</summary>
+    public TaskCompletionSource? PublishGate { get; set; }
+
     public Exception? DisconnectFailure { get; set; }
 
     public IReadOnlyList<SentMessage> Sent
@@ -60,15 +63,20 @@ internal sealed class FakeRoomTransport : IRoomTransport
         }
     }
 
-    public Task PublishDataAsync(string topic, ReadOnlyMemory<byte> payload, CancellationToken cancellationToken = default)
+    public async Task PublishDataAsync(string topic, ReadOnlyMemory<byte> payload, CancellationToken cancellationToken = default)
     {
         if (PublishFailure is not null)
         {
-            return Task.FromException(PublishFailure);
+            throw PublishFailure;
         }
 
-        Record(new SentMessage(topic, Encoding.UTF8.GetString(payload.Span), AsTextStream: false));
-        return Task.CompletedTask;
+        var text = Encoding.UTF8.GetString(payload.Span);
+        if (PublishGate is { } gate)
+        {
+            await gate.Task.WaitAsync(Timeout, cancellationToken);
+        }
+
+        Record(new SentMessage(topic, text, AsTextStream: false));
     }
 
     public Task SendTextStreamAsync(string topic, string text, CancellationToken cancellationToken = default)
