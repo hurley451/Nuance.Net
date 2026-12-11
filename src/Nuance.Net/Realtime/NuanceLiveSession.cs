@@ -469,95 +469,86 @@ public sealed class NuanceLiveSession : IAsyncDisposable
                 break;
         }
 
+        var response = liveEvent as ResponseEvent;
+        var toolUpdate = response is null ? default : TrackToolRequest(response);
         Notify(EventReceived, liveEvent);
-        if (liveEvent is ResponseEvent response)
+        if (toolUpdate.Call is not null)
         {
-            HandleResponseEvent(response);
+            Notify(ToolCallReceived, toolUpdate.Call);
+            var handler = ToolHandler;
+            if (handler is not null)
+            {
+                var call = toolUpdate.Call;
+                _ = Task.Run(() => RunToolHandlerAsync(handler, call));
+            }
+        }
+
+        if (toolUpdate.Failed)
+        {
+            Notify(ToolRequestFailed, response!);
+        }
+
+        if (toolUpdate.ReadyResults is not null)
+        {
+            _ = ObserveAsync(SendInOrderAsync(toolUpdate.ReadyResults, _stopping));
         }
     }
 
-    private void HandleResponseEvent(ResponseEvent response)
+    private ToolUpdate TrackToolRequest(ResponseEvent response)
     {
         var delegationId = response.DelegationId;
         if (delegationId is null)
         {
-            return;
-        }
-
-        switch (response.EventType)
-        {
-            case "response.created":
-                lock (_toolGate)
-                {
-                    _openRounds[delegationId] = new ToolRound();
-                }
-
-                break;
-            case "response.output_item.done":
-                HandleToolCall(ToolCall.FromItem(response.Event["item"] as JsonObject, delegationId));
-                break;
-            case "response.completed":
-                List<JsonObject>? batch = null;
-                lock (_toolGate)
-                {
-                    if (_openRounds.TryGetValue(delegationId, out var round))
-                    {
-                        round.Completed = true;
-                        batch = TakeReadyResults(round);
-                    }
-                }
-
-                if (batch is not null)
-                {
-                    _ = ObserveAsync(SendInOrderAsync(batch, _stopping));
-                }
-
-                break;
-            case "response.failed":
-                lock (_toolGate)
-                {
-                    if (_openRounds.Remove(delegationId, out var failed))
-                    {
-                        failed.Dropped = true;
-                    }
-                }
-
-                Notify(ToolRequestFailed, response);
-                break;
-        }
-    }
-
-    private void HandleToolCall(ToolCall? call)
-    {
-        if (call is null)
-        {
-            return;
+            return default;
         }
 
         lock (_toolGate)
         {
-            if (_calls.ContainsKey(call.CallId))
+            switch (response.EventType)
             {
-                return;
-            }
+                case "response.created":
+                    _openRounds[delegationId] = new ToolRound();
+                    return default;
+                case "response.output_item.done":
+                    return new ToolUpdate(TrackToolCall(ToolCall.FromItem(response.Event["item"] as JsonObject, delegationId)), false, null);
+                case "response.completed":
+                    if (!_openRounds.TryGetValue(delegationId, out var round))
+                    {
+                        return default;
+                    }
 
-            if (!_openRounds.TryGetValue(call.DelegationId, out var round))
-            {
-                round = new ToolRound();
-                _openRounds[call.DelegationId] = round;
-            }
+                    round.Completed = true;
+                    return new ToolUpdate(null, false, TakeReadyResults(round));
+                case "response.failed":
+                    if (_openRounds.Remove(delegationId, out var failed))
+                    {
+                        failed.Dropped = true;
+                    }
 
-            var pending = new PendingCall(call, round);
-            round.Calls.Add(pending);
-            _calls[call.CallId] = pending;
+                    return new ToolUpdate(null, true, null);
+                default:
+                    return default;
+            }
         }
+    }
 
-        Notify(ToolCallReceived, call);
-        var handler = ToolHandler;
-        if (handler is not null)
+    private ToolCall? TrackToolCall(ToolCall? call)
+    {
+        if (call is null || _calls.ContainsKey(call.CallId))
         {
-            _ = Task.Run(() => RunToolHandlerAsync(handler, call));
+            return null;
         }
+
+        if (!_openRounds.TryGetValue(call.DelegationId, out var round))
+        {
+            round = new ToolRound();
+            _openRounds[call.DelegationId] = round;
+        }
+
+        var pending = new PendingCall(call, round);
+        round.Calls.Add(pending);
+        _calls[call.CallId] = pending;
+        return call;
     }
 
     private async Task RunToolHandlerAsync(Func<ToolCall, CancellationToken, Task<ToolOutput>> handler, ToolCall call)
@@ -705,6 +696,8 @@ public sealed class NuanceLiveSession : IAsyncDisposable
             // A throwing error handler must not stop the event pump or a transport callback.
         }
     }
+
+    private readonly record struct ToolUpdate(ToolCall? Call, bool Failed, List<JsonObject>? ReadyResults);
 
     private sealed class ToolRound
     {
