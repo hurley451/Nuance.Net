@@ -341,7 +341,9 @@ public sealed class NuanceLiveSession : IAsyncDisposable
     /// <remarks>
     /// When sending the round's results fails, <see cref="BackgroundError"/> is raised and the exception is rethrown.
     /// A round whose send failed is not sent again; its calls are forgotten, so a call the service sends again is raised
-    /// again.
+    /// again. When the send failed part way, some results may already have been delivered, so a handler raised again
+    /// for the same call should be safe to repeat. A call sent again while the failing send is still in progress is
+    /// ignored.
     /// </remarks>
     public Task SendToolResultAsync(
         string callId,
@@ -686,12 +688,21 @@ public sealed class NuanceLiveSession : IAsyncDisposable
     {
         lock (_toolGate)
         {
-            foreach (var message in batch)
+            var forgotten = batch
+                .Select(message => message["item"]?["call_id"]?.GetValue<string>())
+                .OfType<string>()
+                .Where(_finishedCallIds.Remove)
+                .ToHashSet(StringComparer.Ordinal);
+            if (forgotten.Count == 0)
             {
-                if (message["item"]?["call_id"]?.GetValue<string>() is { } callId)
-                {
-                    _finishedCallIds.Remove(callId);
-                }
+                return;
+            }
+
+            var kept = _finishedOrder.Where(id => !forgotten.Contains(id)).ToList();
+            _finishedOrder.Clear();
+            foreach (var id in kept)
+            {
+                _finishedOrder.Enqueue(id);
             }
         }
     }

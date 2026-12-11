@@ -399,4 +399,31 @@ public sealed class NuanceLiveSessionToolTests
         await kit.Transport.WaitForSentAsync(2);
         Assert.Equal("response.create", kit.Transport.Sent[1].Json["type"]!.GetValue<string>());
     }
+
+    [Fact]
+    public async Task ACallAnsweredAgainAfterAFailedSendIsRememberedForAFullWindow()
+    {
+        await using var kit = await SessionTestKit.CreateStartedAsync();
+        kit.Transport.ReceiveEvent(Created("resp_0"));
+        kit.Transport.ReceiveEvent(FunctionCall("del_0_c", "get_weather", "{}"));
+        await kit.ReceiveAndWaitAsync(Completed("resp_0"), "resp_0:completed");
+        kit.Transport.PublishFailure = new IOException("link down");
+        await Assert.ThrowsAsync<IOException>(() => kit.Session.SendToolResultAsync("del_0_c", Weather()));
+        kit.Transport.PublishFailure = null;
+
+        kit.Transport.ReceiveEvent(Created("resp_1"));
+        kit.Transport.ReceiveEvent(FunctionCall("del_0_c", "get_weather", "{}"));
+        await kit.ReceiveAndWaitAsync(Completed("resp_1"), "resp_1:completed");
+        await kit.Session.SendToolResultAsync("del_0_c", Weather());
+
+        for (var i = 2; i <= 1_024; i++)
+        {
+            kit.Transport.ReceiveEvent(Created($"resp_{i}"));
+            kit.Transport.ReceiveEvent(FunctionCall($"del_{i}_c", "get_weather", "{}"));
+            await kit.ReceiveAndWaitAsync(Completed($"resp_{i}"), $"resp_{i}:completed");
+            await kit.Session.SendToolResultAsync($"del_{i}_c", Weather());
+        }
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => kit.Session.SendToolResultAsync("del_0_c", Weather()));
+    }
 }
