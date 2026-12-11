@@ -63,6 +63,10 @@ public sealed class NuanceConversationClient
     /// <exception cref="NuanceApiException">The API answered with a 4xx status, or too many 5xx answers in a row.</exception>
     /// <exception cref="HttpRequestException">Too many failed polls in a row before the room was ready.</exception>
     /// <exception cref="TimeoutException">Too many polls in a row took longer than the poll timeout.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// When enumeration starts: <paramref name="options"/> has a negative retry delay, a poll timeout that is not
+    /// positive, or fewer than one allowed failure.
+    /// </exception>
     public async IAsyncEnumerable<ConversationRouteEvent> FollowAsync(
         Guid conversationId,
         long after = 0,
@@ -70,6 +74,7 @@ public sealed class NuanceConversationClient
         [EnumeratorCancellation] CancellationToken ct = default)
     {
         options ??= new ConversationFollowOptions();
+        options.Validate();
         var admitted = false;
         var consecutiveFailures = 0;
 

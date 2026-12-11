@@ -121,6 +121,34 @@ public sealed class ConversationFollowTests : IDisposable
         Assert.Equal(6, _handler.Requests.Count);
     }
 
+    public static TheoryData<ConversationFollowOptions> InvalidOptions => new()
+    {
+        new ConversationFollowOptions { RetryDelay = TimeSpan.FromMilliseconds(-1) },
+        new ConversationFollowOptions { PollTimeout = TimeSpan.Zero },
+        new ConversationFollowOptions { PollTimeout = TimeSpan.FromSeconds(-1) },
+        new ConversationFollowOptions { MaxConsecutiveFailuresBeforeAdmitted = 0 },
+    };
+
+    [Theory]
+    [MemberData(nameof(InvalidOptions))]
+    public async Task InvalidOptionsThrowBeforeAnyPoll(ConversationFollowOptions options)
+    {
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => FollowAll(options: options));
+
+        Assert.Empty(_handler.Requests);
+    }
+
+    [Fact]
+    public async Task ZeroRetryDelayAndOneAllowedFailureAreValid()
+    {
+        _handler.Fail(times: 1).Respond(HttpStatusCode.OK, Events(Ended(1)));
+        var options = new ConversationFollowOptions { RetryDelay = TimeSpan.Zero, MaxConsecutiveFailuresBeforeAdmitted = 1 };
+
+        await Assert.ThrowsAsync<HttpRequestException>(() => FollowAll(options: options));
+
+        Assert.Single(_handler.Requests);
+    }
+
     [Fact]
     public async Task SuccessResetsTheFailureCount()
     {
