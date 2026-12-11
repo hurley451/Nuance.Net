@@ -331,8 +331,8 @@ public sealed class NuanceLiveSession : IAsyncDisposable
     /// unless the session is disposed.
     /// </param>
     /// <exception cref="ArgumentException">
-    /// The call is unknown (including one whose round failed, or one answered more than 1,024 calls ago), or the output
-    /// is over 24,000 characters or has more than 4 images.
+    /// The call is unknown (including one whose round or result send failed, or one answered more than 1,024 calls ago),
+    /// or the output is over 24,000 characters or has more than 4 images.
     /// </exception>
     /// <exception cref="InvalidOperationException">
     /// The call already has a result, its round was already sent, or the session has not started.
@@ -340,7 +340,8 @@ public sealed class NuanceLiveSession : IAsyncDisposable
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> stopped the wait.</exception>
     /// <remarks>
     /// When sending the round's results fails, <see cref="BackgroundError"/> is raised and the exception is rethrown.
-    /// A round whose send failed is not sent again.
+    /// A round whose send failed is not sent again; its calls are forgotten, so a call the service sends again is raised
+    /// again.
     /// </remarks>
     public Task SendToolResultAsync(
         string callId,
@@ -675,8 +676,23 @@ public sealed class NuanceLiveSession : IAsyncDisposable
         }
         catch (Exception ex) when (!_stopping.IsCancellationRequested)
         {
+            ForgetUnsentCalls(batch);
             ReportBackgroundError(ex);
             throw;
+        }
+    }
+
+    private void ForgetUnsentCalls(List<JsonObject> batch)
+    {
+        lock (_toolGate)
+        {
+            foreach (var message in batch)
+            {
+                if (message["item"]?["call_id"]?.GetValue<string>() is { } callId)
+                {
+                    _finishedCallIds.Remove(callId);
+                }
+            }
         }
     }
 

@@ -218,6 +218,26 @@ public sealed class NuanceLiveSessionToolTests
     }
 
     [Fact]
+    public async Task ACallRepeatedAfterItsResultSendFailedIsRaisedAgain()
+    {
+        await using var kit = await SessionTestKit.CreateStartedAsync();
+        kit.Transport.ReceiveEvent(Created("resp_1"));
+        kit.Transport.ReceiveEvent(FunctionCall("del_1_c1", "get_weather", "{}"));
+        await kit.ReceiveAndWaitAsync(Completed("resp_1"), "resp_1:completed");
+        kit.Transport.PublishFailure = new IOException("link down");
+        await Assert.ThrowsAsync<IOException>(() => kit.Session.SendToolResultAsync("del_1_c1", Weather()));
+        kit.Transport.PublishFailure = null;
+
+        kit.Transport.ReceiveEvent(Created("resp_2"));
+        kit.Transport.ReceiveEvent(FunctionCall("del_1_c1", "get_weather", "{}"));
+        await kit.ReceiveAndWaitAsync(Completed("resp_2"), "resp_2:completed");
+        await kit.Session.SendToolResultAsync("del_1_c1", Weather());
+
+        Assert.Equal(2, kit.Calls.Items.Count);
+        Assert.Equal(2, kit.Transport.Sent.Count);
+    }
+
+    [Fact]
     public async Task SentAndFailedRoundsForgetTheirCalls()
     {
         await using var kit = await SessionTestKit.CreateStartedAsync();
