@@ -10,7 +10,11 @@ namespace Nuance.Net.Realtime;
 /// </summary>
 public sealed class MessagePartAssembler
 {
+    private const int MaxSeriesCharacters = 1_000_000;
+    private const int MaxSeriesParts = 1_024;
+
     private readonly StringBuilder _text = new();
+    private string? _seriesId;
     private int _nextIndex;
 
     /// <summary>
@@ -21,8 +25,9 @@ public sealed class MessagePartAssembler
     /// carries. <see langword="null"/> while a series is still being collected, and when a part was dropped.
     /// </returns>
     /// <remarks>
-    /// A message that is not a part, arriving between parts, drops the event being joined.
-    /// A part out of order drops it too; a part with index 0 starts a new one.
+    /// A message that is not a part, arriving between parts, drops the event being joined. A part out of order, or with
+    /// a different <c>id</c>, drops it too; a part with index 0 starts a new one. A series of more than 1,024 parts or
+    /// 1,000,000 joined characters is dropped.
     /// </remarks>
     public JsonObject? Accept(JsonObject message)
     {
@@ -37,7 +42,8 @@ public sealed class MessagePartAssembler
         var index = LiveJson.GetInt64(message, "index");
         var count = LiveJson.GetInt64(message, "count");
         var text = LiveJson.GetString(message, "text");
-        if (index != _nextIndex)
+        var id = LiveJson.GetString(message, "id");
+        if (index != _nextIndex || (_nextIndex > 0 && id != _seriesId))
         {
             Reset();
             if (index != 0)
@@ -46,12 +52,14 @@ public sealed class MessagePartAssembler
             }
         }
 
-        if (text is null || count is null || index >= count)
+        if (text is null || count is null || index >= count || count > MaxSeriesParts
+            || _text.Length + text.Length > MaxSeriesCharacters)
         {
             Reset();
             return null;
         }
 
+        _seriesId = id;
         _text.Append(text);
         _nextIndex++;
         if (index != count - 1)
@@ -74,6 +82,7 @@ public sealed class MessagePartAssembler
     private void Reset()
     {
         _text.Clear();
+        _seriesId = null;
         _nextIndex = 0;
     }
 }
