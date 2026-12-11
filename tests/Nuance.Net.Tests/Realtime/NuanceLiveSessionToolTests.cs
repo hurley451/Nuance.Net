@@ -158,8 +158,106 @@ public sealed class NuanceLiveSessionToolTests
         Assert.Empty(kit.Transport.Sent);
 
         await session.SendToolResultAsync("del_1_c1", ToolOutput.Json(new JsonObject { ["a"] = new string('a', 23_992) }));
-        await Assert.ThrowsAsync<InvalidOperationException>(() => session.SendToolResultAsync("del_1_c1", ToolOutput.Text("again")));
+        await Assert.ThrowsAsync<ArgumentException>(() => session.SendToolResultAsync("del_1_c1", ToolOutput.Text("again")));
         Assert.Equal(2, kit.Transport.Sent.Count);
+    }
+
+    [Fact]
+    public async Task SecondResultBeforeTheRoundIsSentThrows()
+    {
+        await using var kit = await SessionTestKit.CreateStartedAsync();
+        kit.Transport.ReceiveEvent(Created("resp_1"));
+        kit.Transport.ReceiveEvent(FunctionCall("del_1_c1", "first", "{}"));
+        kit.Transport.ReceiveEvent(FunctionCall("del_1_c2", "second", "{}"));
+        await kit.ReceiveAndWaitAsync(Completed("resp_1"), "resp_1:completed");
+
+        await kit.Session.SendToolResultAsync("del_1_c1", ToolOutput.Text("one"));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => kit.Session.SendToolResultAsync("del_1_c1", ToolOutput.Text("again")));
+        Assert.Empty(kit.Transport.Sent);
+    }
+
+    [Fact]
+    public async Task CompletingResultWithACancelledTokenStillSendsTheWholeRound()
+    {
+        await using var kit = await SessionTestKit.CreateStartedAsync();
+        kit.Transport.ReceiveEvent(Created("resp_1"));
+        kit.Transport.ReceiveEvent(FunctionCall("del_1_c1", "first", "{}"));
+        kit.Transport.ReceiveEvent(FunctionCall("del_1_c2", "second", "{}"));
+        await kit.ReceiveAndWaitAsync(Completed("resp_1"), "resp_1:completed");
+        await kit.Session.SendToolResultAsync("del_1_c1", ToolOutput.Text("one"));
+        using var cancelled = new CancellationTokenSource();
+        await cancelled.CancelAsync();
+
+        await kit.Session.SendToolResultAsync("del_1_c2", ToolOutput.Text("two"), cancellationToken: cancelled.Token);
+
+        Assert.Equal(
+            [
+                """{"type":"response.item.create","item":{"type":"function_call_output","call_id":"del_1_c1","output":"one"}}""",
+                """{"type":"response.item.create","item":{"type":"function_call_output","call_id":"del_1_c2","output":"two"}}""",
+                """{"type":"response.create"}""",
+            ],
+            kit.Transport.Sent.Select(s => s.Text));
+        Assert.Empty(kit.Errors.Items);
+    }
+
+    [Fact]
+    public async Task FailedSendOfATakenRoundRaisesBackgroundErrorAndRethrows()
+    {
+        await using var kit = await SessionTestKit.CreateStartedAsync();
+        kit.Transport.ReceiveEvent(Created("resp_1"));
+        kit.Transport.ReceiveEvent(FunctionCall("del_1_c1", "get_weather", "{}"));
+        await kit.ReceiveAndWaitAsync(Completed("resp_1"), "resp_1:completed");
+        var failure = new IOException("link down");
+        kit.Transport.PublishFailure = failure;
+
+        var thrown = await Assert.ThrowsAsync<IOException>(() => kit.Session.SendToolResultAsync("del_1_c1", Weather()));
+
+        Assert.Same(failure, thrown);
+        Assert.Same(failure, Assert.Single(kit.Errors.Items));
+    }
+
+    [Fact]
+    public async Task SentAndFailedRoundsForgetTheirCalls()
+    {
+        await using var kit = await SessionTestKit.CreateStartedAsync();
+        kit.Transport.ReceiveEvent(Created("resp_1"));
+        kit.Transport.ReceiveEvent(FunctionCall("del_1_c1", "get_weather", "{}"));
+        await kit.ReceiveAndWaitAsync(Completed("resp_1"), "resp_1:completed");
+        await kit.Session.SendToolResultAsync("del_1_c1", Weather());
+        kit.Transport.ReceiveEvent(Created("resp_2"));
+        kit.Transport.ReceiveEvent(FunctionCall("del_1_c2", "get_weather", "{}"));
+        kit.Transport.ReceiveEvent(Failed());
+        await kit.Failures.WaitForAsync(_ => true);
+
+        await Assert.ThrowsAsync<ArgumentException>(() => kit.Session.SendToolResultAsync("del_1_c1", Weather()));
+        await Assert.ThrowsAsync<ArgumentException>(() => kit.Session.SendToolResultAsync("del_1_c2", Weather()));
+        Assert.Equal(2, kit.Transport.Sent.Count);
+    }
+
+    [Fact]
+    public async Task ToolHandlerFinishingAfterTheRoundFailedSendsNothingAndRaisesNoError()
+    {
+        await using var kit = await SessionTestKit.CreateStartedAsync();
+        var release = new TaskCompletionSource<ToolOutput>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var handled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        kit.Session.ToolHandler = async (_, _) =>
+        {
+            var output = await release.Task;
+            handled.TrySetResult();
+            return output;
+        };
+        kit.Transport.ReceiveEvent(Created("resp_1"));
+        kit.Transport.ReceiveEvent(FunctionCall("del_1_c1", "get_weather", "{}"));
+        kit.Transport.ReceiveEvent(Failed());
+        await kit.Failures.WaitForAsync(_ => true);
+
+        release.SetResult(Weather());
+        await handled.Task.WaitAsync(TestTimeouts.Wait);
+        await Task.Delay(50);
+
+        Assert.Empty(kit.Transport.Sent);
+        Assert.Empty(kit.Errors.Items);
     }
 
     [Fact]

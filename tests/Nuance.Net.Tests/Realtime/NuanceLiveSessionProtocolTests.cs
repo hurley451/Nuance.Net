@@ -269,6 +269,39 @@ public sealed class NuanceLiveSessionProtocolTests
     }
 
     [Fact]
+    public async Task HeldSessionRaisesEventsOnlyAfterStartAndInOrder()
+    {
+        var transport = new FakeRoomTransport();
+        await using var session = new NuanceLiveSession(transport, new NuanceLiveSessionOptions { AutoStart = false });
+
+        transport.ReceiveEvent("""{"type":"session.started","event_id":"evt_0","session":{}}""");
+        transport.ReceiveEvent("""{"type":"session.quiet.started","event_id":"evt_1"}""");
+        transport.Receive(NuanceLiveTopics.ClockSync, """{"type":"clock_sync_ping","seq":7,"t0":1765400000.123456}""");
+        await Task.Delay(50);
+
+        Assert.Equal(NuanceLiveTopics.ClockSync, Assert.Single(transport.Sent).Topic);
+        Assert.False(session.Started.IsCompleted);
+
+        var events = new Recorder<LiveEvent>();
+        session.EventReceived += events.Add;
+        session.Start();
+        session.Start();
+        await events.WaitForAsync(e => e.EventId == "evt_1");
+
+        Assert.Equal(["evt_0", "evt_1"], events.Items.Select(e => e.EventId));
+        Assert.True(session.IsStarted);
+    }
+
+    [Fact]
+    public async Task StartAfterDisposeThrows()
+    {
+        var session = new NuanceLiveSession(new FakeRoomTransport(), new NuanceLiveSessionOptions { AutoStart = false });
+        await session.DisposeAsync();
+
+        Assert.Throws<ObjectDisposedException>(session.Start);
+    }
+
+    [Fact]
     public async Task SizeLimitsAreChecked()
     {
         await using var kit = await SessionTestKit.CreateStartedAsync();

@@ -18,13 +18,36 @@ internal sealed class FakeRoomTransport : IRoomTransport
     private readonly List<SentMessage> _sent = [];
     private readonly List<(int Count, TaskCompletionSource Signal)> _waiters = [];
 
-    public event EventHandler<RoomDataReceivedEventArgs>? DataReceived;
+    private readonly List<RoomDataReceivedEventArgs> _held = [];
+    private EventHandler<RoomDataReceivedEventArgs>? _dataReceived;
+
+    public event EventHandler<RoomDataReceivedEventArgs>? DataReceived
+    {
+        add
+        {
+            _dataReceived += value;
+            var held = _held.ToList();
+            _held.Clear();
+            foreach (var args in held)
+            {
+                value?.Invoke(this, args);
+            }
+        }
+
+        remove => _dataReceived -= value;
+    }
 
     public event EventHandler<RoomDisconnectedEventArgs>? Disconnected;
 
-    public bool HasSubscribers => DataReceived is not null || Disconnected is not null;
+    public bool HasSubscribers => _dataReceived is not null || Disconnected is not null;
 
     public int DisconnectCalls { get; private set; }
+
+    public int DisposeCalls { get; private set; }
+
+    public Exception? PublishFailure { get; set; }
+
+    public Exception? DisconnectFailure { get; set; }
 
     public IReadOnlyList<SentMessage> Sent
     {
@@ -39,6 +62,11 @@ internal sealed class FakeRoomTransport : IRoomTransport
 
     public Task PublishDataAsync(string topic, ReadOnlyMemory<byte> payload, CancellationToken cancellationToken = default)
     {
+        if (PublishFailure is not null)
+        {
+            return Task.FromException(PublishFailure);
+        }
+
         Record(new SentMessage(topic, Encoding.UTF8.GetString(payload.Span), AsTextStream: false));
         return Task.CompletedTask;
     }
@@ -52,13 +80,26 @@ internal sealed class FakeRoomTransport : IRoomTransport
     public Task DisconnectAsync(CancellationToken cancellationToken = default)
     {
         DisconnectCalls++;
-        return Task.CompletedTask;
+        return DisconnectFailure is null ? Task.CompletedTask : Task.FromException(DisconnectFailure);
     }
 
-    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    public ValueTask DisposeAsync()
+    {
+        DisposeCalls++;
+        return ValueTask.CompletedTask;
+    }
 
-    public void Receive(string topic, string json) =>
-        DataReceived?.Invoke(this, new RoomDataReceivedEventArgs(topic, Encoding.UTF8.GetBytes(json), null));
+    public void Receive(string topic, string json)
+    {
+        var args = new RoomDataReceivedEventArgs(topic, Encoding.UTF8.GetBytes(json), null);
+        if (_dataReceived is null)
+        {
+            _held.Add(args);
+            return;
+        }
+
+        _dataReceived.Invoke(this, args);
+    }
 
     public void ReceiveEvent(string json) => Receive(NuanceLiveTopics.Events, json);
 

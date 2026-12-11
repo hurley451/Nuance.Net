@@ -37,12 +37,14 @@ public sealed class NuanceLiveSession : IAsyncDisposable
     private readonly Dictionary<string, PendingCall> _calls = new(StringComparer.Ordinal);
     private readonly TaskCompletionSource<SessionStartedEvent> _started = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly TaskCompletionSource<SessionClosedEvent?> _closed = new(TaskCreationOptions.RunContinuationsAsynchronously);
-    private readonly Task _pump;
+    private readonly Lock _lifecycleGate = new();
+    private Task? _pump;
     private volatile bool _isStarted;
     private int _disposed;
 
     /// <summary>
-    /// Starts following <paramref name="transport"/> at once.
+    /// Subscribes to <paramref name="transport"/> and, unless <see cref="NuanceLiveSessionOptions.AutoStart"/> is
+    /// <see langword="false"/>, starts raising its events at once.
     /// </summary>
     public NuanceLiveSession(IRoomTransport transport, NuanceLiveSessionOptions? options = null)
     {
@@ -62,9 +64,12 @@ public sealed class NuanceLiveSession : IAsyncDisposable
         _time = options.TimeProvider;
         _maxPacketBytes = options.MaxPacketBytes;
         _stopping = _lifetime.Token;
-        _pump = Task.Run(PumpAsync);
         _transport.DataReceived += OnDataReceived;
         _transport.Disconnected += OnDisconnected;
+        if (options.AutoStart)
+        {
+            Start();
+        }
     }
 
     /// <summary>
@@ -108,6 +113,19 @@ public sealed class NuanceLiveSession : IAsyncDisposable
 
     /// <summary>Whether <c>session.started</c> has arrived. Nothing can be sent before it.</summary>
     public bool IsStarted => _isStarted;
+
+    /// <summary>
+    /// Starts raising events, beginning with any held since the session was created. Later calls do nothing.
+    /// </summary>
+    /// <exception cref="ObjectDisposedException">The session is disposed.</exception>
+    public void Start()
+    {
+        lock (_lifecycleGate)
+        {
+            ObjectDisposedException.ThrowIf(_disposed != 0, this);
+            _pump ??= Task.Run(PumpAsync);
+        }
+    }
 
     /// <summary>
     /// Sends one event: as a packet, or as a text stream when its UTF-8 JSON is larger than
@@ -304,12 +322,19 @@ public sealed class NuanceLiveSession : IAsyncDisposable
     /// <param name="callId">The call's <see cref="ToolCall.CallId"/>.</param>
     /// <param name="output">The result.</param>
     /// <param name="reply">Whether the persona speaks about the result.</param>
-    /// <param name="cancellationToken">Cancels the send.</param>
+    /// <param name="cancellationToken">
+    /// Not observed: a recorded result is not withdrawn, and a complete round's results are sent even when this is
+    /// cancelled, unless the session is disposed.
+    /// </param>
     /// <exception cref="ArgumentException">
-    /// The call is unknown, or the output is over 24,000 characters or has more than 4 images.
+    /// The call is unknown, its round was already sent or failed, or the output is over 24,000 characters or has more
+    /// than 4 images.
     /// </exception>
     /// <exception cref="InvalidOperationException">The call already has a result, or the session has not started.</exception>
-    public async Task SendToolResultAsync(
+    /// <remarks>
+    /// When sending the round's results fails, <see cref="BackgroundError"/> is raised and the exception is rethrown.
+    /// </remarks>
+    public Task SendToolResultAsync(
         string callId,
         ToolOutput output,
         bool reply = true,
@@ -320,28 +345,12 @@ public sealed class NuanceLiveSession : IAsyncDisposable
         output.EnsureWithinLimits(nameof(output));
         EnsureStarted();
 
-        List<JsonObject>? batch;
-        lock (_toolGate)
+        if (!TryRecordResult(callId, output, reply, out var batch))
         {
-            if (!_calls.TryGetValue(callId, out var pending))
-            {
-                throw new ArgumentException($"No tool call has the id '{callId}'.", nameof(callId));
-            }
-
-            if (pending.Output is not null)
-            {
-                throw new InvalidOperationException($"The tool call '{callId}' already has a result.");
-            }
-
-            pending.Output = output;
-            pending.Reply = reply;
-            batch = TakeReadyResults(pending.Round);
+            throw new ArgumentException($"No tool call has the id '{callId}'.", nameof(callId));
         }
 
-        if (batch is not null)
-        {
-            await SendInOrderAsync(batch, cancellationToken).ConfigureAwait(false);
-        }
+        return batch is null ? Task.CompletedTask : SendTakenResultsAsync(batch);
     }
 
     /// <summary>
@@ -358,16 +367,27 @@ public sealed class NuanceLiveSession : IAsyncDisposable
     /// </summary>
     public async ValueTask DisposeAsync()
     {
-        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+        Task? pump;
+        lock (_lifecycleGate)
         {
-            return;
+            if (_disposed != 0)
+            {
+                return;
+            }
+
+            _disposed = 1;
+            pump = _pump;
         }
 
         _transport.DataReceived -= OnDataReceived;
         _transport.Disconnected -= OnDisconnected;
         _inbound.Writer.TryComplete();
         await _lifetime.CancelAsync().ConfigureAwait(false);
-        await _pump.ConfigureAwait(false);
+        if (pump is not null)
+        {
+            await pump.ConfigureAwait(false);
+        }
+
         _started.TrySetCanceled();
         _closed.TrySetResult(null);
     }
@@ -490,7 +510,7 @@ public sealed class NuanceLiveSession : IAsyncDisposable
 
         if (toolUpdate.ReadyResults is not null)
         {
-            _ = ObserveAsync(SendInOrderAsync(toolUpdate.ReadyResults, _stopping));
+            _ = SendReadyResultsAsync(toolUpdate.ReadyResults);
         }
     }
 
@@ -507,7 +527,7 @@ public sealed class NuanceLiveSession : IAsyncDisposable
             switch (response.EventType)
             {
                 case "response.created":
-                    _openRounds[delegationId] = new ToolRound();
+                    _openRounds[delegationId] = new ToolRound(delegationId);
                     return default;
                 case "response.output_item.done":
                     return new ToolUpdate(TrackToolCall(ToolCall.FromItem(response.Event["item"] as JsonObject, delegationId)), false, null);
@@ -523,6 +543,7 @@ public sealed class NuanceLiveSession : IAsyncDisposable
                     if (_openRounds.Remove(delegationId, out var failed))
                     {
                         failed.Dropped = true;
+                        ForgetCalls(failed);
                     }
 
                     return new ToolUpdate(null, true, null);
@@ -541,7 +562,7 @@ public sealed class NuanceLiveSession : IAsyncDisposable
 
         if (!_openRounds.TryGetValue(call.DelegationId, out var round))
         {
-            round = new ToolRound();
+            round = new ToolRound(call.DelegationId);
             _openRounds[call.DelegationId] = round;
         }
 
@@ -572,10 +593,87 @@ public sealed class NuanceLiveSession : IAsyncDisposable
             output = ToolOutput.Error(ToolFailedMessage);
         }
 
-        await ObserveAsync(SendToolResultAsync(call.CallId, output, cancellationToken: stopping)).ConfigureAwait(false);
+        if (stopping.IsCancellationRequested)
+        {
+            return;
+        }
+
+        List<JsonObject>? batch;
+        try
+        {
+            if (!TryRecordResult(call.CallId, output, reply: true, out batch))
+            {
+                return;
+            }
+        }
+        catch (InvalidOperationException ex)
+        {
+            ReportBackgroundError(ex);
+            return;
+        }
+
+        if (batch is not null)
+        {
+            await SendReadyResultsAsync(batch).ConfigureAwait(false);
+        }
     }
 
-    private static List<JsonObject>? TakeReadyResults(ToolRound round)
+    private bool TryRecordResult(string callId, ToolOutput output, bool reply, out List<JsonObject>? batch)
+    {
+        lock (_toolGate)
+        {
+            if (!_calls.TryGetValue(callId, out var pending))
+            {
+                batch = null;
+                return false;
+            }
+
+            if (pending.Output is not null)
+            {
+                throw new InvalidOperationException($"The tool call '{callId}' already has a result.");
+            }
+
+            pending.Output = output;
+            pending.Reply = reply;
+            batch = TakeReadyResults(pending.Round);
+            return true;
+        }
+    }
+
+    private async Task SendTakenResultsAsync(List<JsonObject> batch)
+    {
+        try
+        {
+            await SendInOrderAsync(batch, _stopping).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (!_stopping.IsCancellationRequested)
+        {
+            ReportBackgroundError(ex);
+            throw;
+        }
+    }
+
+    private async Task SendReadyResultsAsync(List<JsonObject> batch)
+    {
+        try
+        {
+            await SendTakenResultsAsync(batch).ConfigureAwait(false);
+        }
+        catch (Exception)
+        {
+            // Already raised as BackgroundError, or the session is being disposed.
+        }
+    }
+
+    private void ForgetCalls(ToolRound round)
+    {
+        foreach (var pending in round.Calls)
+        {
+            _calls.Remove(pending.Call.CallId);
+        }
+    }
+
+    private List<JsonObject>? TakeReadyResults(ToolRound round)
     {
         if (!round.Completed || round.Sent || round.Dropped || round.Calls.Count == 0
             || round.Calls.Exists(pending => pending.Output is null))
@@ -584,6 +682,12 @@ public sealed class NuanceLiveSession : IAsyncDisposable
         }
 
         round.Sent = true;
+        ForgetCalls(round);
+        if (_openRounds.TryGetValue(round.DelegationId, out var open) && ReferenceEquals(open, round))
+        {
+            _openRounds.Remove(round.DelegationId);
+        }
+
         var batch = new List<JsonObject>(round.Calls.Count + 1);
         foreach (var pending in round.Calls)
         {
@@ -699,8 +803,10 @@ public sealed class NuanceLiveSession : IAsyncDisposable
 
     private readonly record struct ToolUpdate(ToolCall? Call, bool Failed, List<JsonObject>? ReadyResults);
 
-    private sealed class ToolRound
+    private sealed class ToolRound(string delegationId)
     {
+        public string DelegationId { get; } = delegationId;
+
         public List<PendingCall> Calls { get; } = [];
 
         public bool Completed { get; set; }
