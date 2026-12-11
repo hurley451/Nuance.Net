@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <PackageId>Nuance.Net</PackageId>
+    <Description>Unofficial .NET SDK for the Nuance Live API: session tokens, conversations, transcripts, usage, and the realtime event protocol.</Description>
+    <PackageTags>nuance;nuancelabs;nuance-live;persona;livekit;realtime</PackageTags>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <IsPackable>true</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="../../README.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Nuance.Net.Tests" />
+    <InternalsVisibleTo Include="Nuance.Net.LiveKit" />
+  </ItemGroup>
+
+</Project>
