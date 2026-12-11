@@ -14,7 +14,6 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Nuance.Net.Tests" />
-    <InternalsVisibleTo Include="Nuance.Net.LiveKit" />
   </ItemGroup>
 
 </Project>
