@@ -261,6 +261,33 @@ public sealed class NuanceServerClientTests : IDisposable
         Assert.Equal("https://example.test/v1/conversations/active", _handler.Requests[0].Uri.ToString());
     }
 
+    [Theory]
+    [InlineData("http://api.example.test/")]
+    [InlineData("http://10.0.0.5/")]
+    [InlineData("ws://localhost/")]
+    [InlineData("ftp://api.example.test/")]
+    public void NonHttpsBaseAddressOffLoopbackIsRejected(string baseAddress)
+    {
+        var options = new NuanceClientOptions { BaseAddress = new Uri(baseAddress) };
+
+        Assert.Throws<ArgumentException>(() => new NuanceServerClient(_httpClient, ApiKey, options));
+        Assert.Throws<ArgumentException>(() => new NuanceConversationClient(_httpClient, "st_test_token", options));
+    }
+
+    [Theory]
+    [InlineData("http://localhost:5000/", "http://localhost:5000/conversations/active")]
+    [InlineData("http://127.0.0.1:5000/", "http://127.0.0.1:5000/conversations/active")]
+    [InlineData("http://[::1]:5000/", "http://[::1]:5000/conversations/active")]
+    public async Task HttpBaseAddressOnLoopbackIsAllowed(string baseAddress, string expected)
+    {
+        _handler.Respond(HttpStatusCode.OK, """{"items":[]}""");
+        var client = new NuanceServerClient(_httpClient, ApiKey, new NuanceClientOptions { BaseAddress = new Uri(baseAddress) });
+
+        await client.ListActiveConversationsAsync();
+
+        Assert.Equal(expected, _handler.Requests[0].Uri.ToString());
+    }
+
     private static void AssertJsonEqual(string expected, string? actual)
     {
         Assert.NotNull(actual);

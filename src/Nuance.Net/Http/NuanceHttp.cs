@@ -1,3 +1,4 @@
+using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
 using Nuance.Net.Serialization;
@@ -63,7 +64,20 @@ internal sealed class NuanceHttp
             throw new ArgumentException("The base address must be an absolute URI.", nameof(baseAddress));
         }
 
+        var secure = baseAddress.Scheme == Uri.UriSchemeHttps;
+        var loopbackHttp = baseAddress.Scheme == Uri.UriSchemeHttp && IsLoopback(baseAddress);
+        if (!secure && !loopbackHttp)
+        {
+            throw new ArgumentException(
+                "The base address must use https, or http only on a loopback host (localhost, 127.0.0.1, ::1).",
+                nameof(baseAddress));
+        }
+
         var text = baseAddress.AbsoluteUri;
         return text.EndsWith('/') ? baseAddress : new Uri(text + "/");
     }
+
+    private static bool IsLoopback(Uri address) =>
+        string.Equals(address.Host, "localhost", StringComparison.OrdinalIgnoreCase)
+        || (IPAddress.TryParse(address.DnsSafeHost, out var ip) && IPAddress.IsLoopback(ip));
 }
