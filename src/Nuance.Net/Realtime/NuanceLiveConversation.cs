@@ -53,6 +53,12 @@ public sealed class NuanceLiveConversation
     /// and before the next conversation event is read. Set the session's handlers and publish the microphone here.
     /// The session and the room are disposed when the run ends.
     /// </summary>
+    /// <remarks>
+    /// The session starts only after this returns: awaiting <see cref="NuanceLiveSession.Started"/> here never
+    /// completes, and sending, such as <see cref="NuanceLiveSession.SetToolsAsync"/>, throws. Send from an
+    /// <see cref="NuanceLiveSession.EventReceived"/> handler for <see cref="SessionStartedEvent"/>, or from a task that
+    /// awaits <see cref="NuanceLiveSession.Started"/> without being awaited here.
+    /// </remarks>
     public Func<NuanceLiveSession, IRoomTransport, CancellationToken, Task>? SessionReady { get; set; }
 
     /// <summary>The conversation's id once it is created.</summary>
@@ -116,16 +122,8 @@ public sealed class NuanceLiveConversation
         }
     }
 
-    private static NuanceLiveSessionOptions HeldSessionOptions(NuanceLiveSessionOptions? options)
-    {
-        options ??= new NuanceLiveSessionOptions();
-        return new NuanceLiveSessionOptions
-        {
-            TimeProvider = options.TimeProvider,
-            MaxPacketBytes = options.MaxPacketBytes,
-            AutoStart = false,
-        };
-    }
+    private static NuanceLiveSessionOptions HeldSessionOptions(NuanceLiveSessionOptions? options) =>
+        (options ?? new NuanceLiveSessionOptions()) with { AutoStart = false };
 
     private async Task TryAbandonAsync(Guid conversationId)
     {

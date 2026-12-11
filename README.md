@@ -90,7 +90,9 @@ Console.WriteLine($"ended: {ended?.Reason}");
 ```
 
 `SessionReady` runs once the room is joined and before the session raises any event, so handlers set there see
-the session's first events. Events that arrive meanwhile are held and raised in order once it returns.
+the session's first events. Events that arrive meanwhile are held and raised in order once it returns. For the
+same reason, do not await `session.Started` or send events inside `SessionReady`; send them once
+`SessionStartedEvent` arrives.
 
 ### The microphone
 

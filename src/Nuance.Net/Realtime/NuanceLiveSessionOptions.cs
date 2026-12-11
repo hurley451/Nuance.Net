@@ -3,7 +3,7 @@ namespace Nuance.Net.Realtime;
 /// <summary>
 /// Settings for a <see cref="NuanceLiveSession"/>.
 /// </summary>
-public sealed class NuanceLiveSessionOptions
+public sealed record NuanceLiveSessionOptions
 {
     /// <summary>The clock the replies to clock pings read.</summary>
     public TimeProvider TimeProvider { get; init; } = TimeProvider.System;
