@@ -49,10 +49,11 @@ public sealed class NuanceLiveConversation
     public event EventHandler<ConversationRouteEvent>? RouteEventReceived;
 
     /// <summary>
-    /// Called with the session as soon as the room is joined, before the next conversation event is read. Set the
-    /// session's handlers here. The session is disposed when the run ends.
+    /// Called with the session and the joined room as soon as the room is joined, before the session raises any event
+    /// and before the next conversation event is read. Set the session's handlers and publish the microphone here.
+    /// The session and the room are disposed when the run ends.
     /// </summary>
-    public Func<NuanceLiveSession, CancellationToken, Task>? SessionReady { get; set; }
+    public Func<NuanceLiveSession, IRoomTransport, CancellationToken, Task>? SessionReady { get; set; }
 
     /// <summary>The conversation's id once it is created.</summary>
     public Guid? ConversationId { get; private set; }
@@ -86,11 +87,13 @@ public sealed class NuanceLiveConversation
                 if (routeEvent is AdmittedEvent admitted && transport is null)
                 {
                     transport = await _connector.ConnectAsync(admitted.ToJoinInfo(), ct).ConfigureAwait(false);
-                    session = new NuanceLiveSession(transport, _options.Session);
+                    session = new NuanceLiveSession(transport, HeldSessionOptions(_options.Session));
                     if (SessionReady is { } ready)
                     {
-                        await ready(session, ct).ConfigureAwait(false);
+                        await ready(session, transport, ct).ConfigureAwait(false);
                     }
+
+                    session.Start();
                 }
                 else if (routeEvent is EndedEvent endedEvent)
                 {
@@ -113,6 +116,17 @@ public sealed class NuanceLiveConversation
         }
     }
 
+    private static NuanceLiveSessionOptions HeldSessionOptions(NuanceLiveSessionOptions? options)
+    {
+        options ??= new NuanceLiveSessionOptions();
+        return new NuanceLiveSessionOptions
+        {
+            TimeProvider = options.TimeProvider,
+            MaxPacketBytes = options.MaxPacketBytes,
+            AutoStart = false,
+        };
+    }
+
     private async Task TryAbandonAsync(Guid conversationId)
     {
         try
@@ -131,31 +145,36 @@ public sealed class NuanceLiveConversation
         {
             if (hangUp)
             {
-                try
+                await BestEffortAsync(async () =>
                 {
                     using var timeout = new CancellationTokenSource(_options.HangUpTimeout);
                     await session.CloseAsync(timeout.Token).ConfigureAwait(false);
-                }
-                catch (Exception ex) when (ex is OperationCanceledException or InvalidOperationException or IOException)
-                {
-                }
+                }).ConfigureAwait(false);
             }
 
-            await session.DisposeAsync().ConfigureAwait(false);
+            await BestEffortAsync(() => session.DisposeAsync().AsTask()).ConfigureAwait(false);
         }
 
         if (transport is not null)
         {
-            try
+            await BestEffortAsync(async () =>
             {
                 using var timeout = new CancellationTokenSource(_options.HangUpTimeout);
                 await transport.DisconnectAsync(timeout.Token).ConfigureAwait(false);
-            }
-            catch (Exception ex) when (ex is OperationCanceledException or InvalidOperationException or IOException)
-            {
-            }
+            }).ConfigureAwait(false);
+            await BestEffortAsync(() => transport.DisposeAsync().AsTask()).ConfigureAwait(false);
+        }
+    }
 
-            await transport.DisposeAsync().ConfigureAwait(false);
+    private static async Task BestEffortAsync(Func<Task> cleanup)
+    {
+        try
+        {
+            await cleanup().ConfigureAwait(false);
+        }
+        catch (Exception)
+        {
+            // Leaving is best effort; a failure here must not hide how the run ended.
         }
     }
 }

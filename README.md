@@ -61,6 +61,7 @@ is admitted, and returns when it ends. Cancelling before the room is joined aban
 after hangs up and leaves the room.
 
 ```csharp
+using LiveKit.Rtc;
 using Nuance.Net;
 using Nuance.Net.LiveKit;
 using Nuance.Net.Realtime;
@@ -70,8 +71,9 @@ using var http = new HttpClient();
 var client = new NuanceConversationClient(http, sessionToken);
 var conversation = new NuanceLiveConversation(client, new LiveKitRoomConnector());
 
+AudioSource? microphone = null;
 conversation.RouteEventReceived += (_, e) => Console.WriteLine($"conversation: {e.Type}");
-conversation.SessionReady = (session, _) =>
+conversation.SessionReady = async (session, transport, ct) =>
 {
     session.EventReceived += (_, e) => Console.WriteLine($"live: {e.Type}");
     session.ToolHandler = (call, ct) => Task.FromResult(call.Name switch
@@ -80,12 +82,39 @@ conversation.SessionReady = (session, _) =>
             => ToolOutput.Json(new JsonObject { ["number"] = number, ["status"] = "shipped" }),
         _ => ToolOutput.Error("I can't do that."),
     });
-    return Task.CompletedTask;
+    microphone = await PublishMicrophoneAsync(((LiveKitRoomTransport)transport).Room, ct);
 };
 
 var ended = await conversation.RunAsync(cancellationToken);
 Console.WriteLine($"ended: {ended?.Reason}");
 ```
+
+`SessionReady` runs once the room is joined and before the session raises any event, so handlers set there see
+the session's first events. Events that arrive meanwhile are held and raised in order once it returns.
+
+### The microphone
+
+`session.started` arrives only once the persona can hear the user's microphone, and may never come without one.
+The host must publish an audio track to the room and keep sending audio for the whole conversation, silence
+included. `NuanceLiveConversation` joins the room's data channel only; reach the LiveKit `Room` through
+`LiveKitRoomTransport.Room` in `SessionReady` and publish the track there. With Livekit.Rtc.Dotnet:
+
+```csharp
+using LiveKit.Rtc;
+
+static async Task<AudioSource> PublishMicrophoneAsync(Room room, CancellationToken ct)
+{
+    var microphone = new AudioSource(48_000, 1);
+    var track = LocalAudioTrack.Create("microphone", microphone);
+    var options = new TrackPublishOptions { Source = LiveKit.Proto.TrackSource.SourceMicrophone };
+    await room.LocalParticipant!.PublishTrackAsync(track, options, ct);
+    return microphone;
+}
+```
+
+Then feed `microphone` 10 ms frames of 16-bit samples for as long as the conversation runs, for example
+`await microphone.CaptureFrameAsync(new AudioFrame(samples, 48_000, 1, 480), ct)`. Capture with echo cancellation
+on, or the persona hears itself through the speaker.
 
 `NuanceConversationClient` exposes the routes one by one as well: create, read, poll events (`GetEventsAsync`,
 `FollowAsync`) and abandon.
@@ -106,7 +135,10 @@ Console.WriteLine($"ended: {ended?.Reason}");
 `ToolOutput` checks the documented limits before anything is sent: 24,000 characters of text and at most four
 images per result.
 
-Implement `IRoomConnector` and `IRoomTransport` to use another LiveKit client.
+Create a session with `AutoStart = false` to set its handlers before any event is raised, then call `Start()`.
+
+Implement `IRoomConnector` and `IRoomTransport` to use another LiveKit client. A transport should hold packets that
+arrive before its first `DataReceived` subscriber and deliver them to it in order.
 
 ## Building
 
