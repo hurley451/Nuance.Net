@@ -8,7 +8,8 @@ public interface IRoomTransport : IAsyncDisposable
 {
     /// <summary>
     /// Raised for each data packet another participant publishes, on any topic.
-    /// Implementations may raise it from any thread.
+    /// Implementations may raise it from any thread. Implementations should hold packets that arrive before the first
+    /// subscriber attaches and deliver them to it in order, so the session's first events are not lost.
     /// </summary>
     event EventHandler<RoomDataReceivedEventArgs>? DataReceived;
 

@@ -109,29 +109,80 @@ public sealed class LiveKitRoomTransportTests : IDisposable
     }
 
     [Fact]
-    public async Task SendTextStreamAsyncHonoursCancellation()
+    public async Task ACancelledTokenStopsSendsBeforeTheyStart()
     {
-        _room.PendingSend = new TaskCompletionSource().Task;
         var transport = new LiveKitRoomTransport(_room);
         using var cts = new CancellationTokenSource();
-
-        var send = transport.SendTextStreamAsync("nuance.events", "text", cts.Token);
         await cts.CancelAsync();
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => send);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => transport.SendTextStreamAsync("nuance.events", "text", cts.Token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => transport.PublishDataAsync("nuance.events", new byte[] { 1 }, cts.Token));
+        Assert.Empty(_room.TextsSent);
+        Assert.Empty(_room.Published);
     }
 
     [Fact]
-    public async Task PublishDataAsyncHonoursCancellation()
+    public async Task CancellingDuringAPublishWaitsForThePublish()
     {
-        _room.PendingSend = new TaskCompletionSource().Task;
+        var pending = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _room.PendingSend = pending.Task;
         var transport = new LiveKitRoomTransport(_room);
         using var cts = new CancellationTokenSource();
 
         var publish = transport.PublishDataAsync("nuance.events", new byte[] { 1 }, cts.Token);
+        var send = transport.SendTextStreamAsync("nuance.events", "text", cts.Token);
         await cts.CancelAsync();
+        await Task.Delay(20);
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => publish);
+        Assert.False(publish.IsCompleted);
+        Assert.False(send.IsCompleted);
+        pending.SetResult();
+        await publish;
+        await send;
+    }
+
+    [Fact]
+    public void PacketsBeforeTheFirstSubscriberAreDeliveredInOrderWhenItAttaches()
+    {
+        var transport = new LiveKitRoomTransport(_room);
+        _room.RaiseData([1], "nuance.events", "participant-1");
+        _room.RaiseData([2], "nuance.events", "participant-1");
+        var received = new List<byte>();
+
+        transport.DataReceived += (_, e) => received.Add(e.Payload.Span[0]);
+        _room.RaiseData([3], "nuance.events", "participant-1");
+
+        Assert.Equal(new byte[] { 1, 2, 3 }, received);
+    }
+
+    [Fact]
+    public void HeldPacketsBeyondTheLimitDropTheOldest()
+    {
+        var transport = new LiveKitRoomTransport(_room);
+        for (var i = 0; i < 300; i++)
+        {
+            _room.RaiseData(BitConverter.GetBytes(i), "nuance.events", null);
+        }
+
+        var received = new List<int>();
+        transport.DataReceived += (_, e) => received.Add(BitConverter.ToInt32(e.Payload.Span));
+
+        Assert.Equal(Enumerable.Range(44, 256), received);
+    }
+
+    [Fact]
+    public void HeldPacketsGoOnlyToTheFirstSubscriber()
+    {
+        var transport = new LiveKitRoomTransport(_room);
+        _room.RaiseData([1], "nuance.events", null);
+        var first = 0;
+        var second = 0;
+
+        transport.DataReceived += (_, _) => first++;
+        transport.DataReceived += (_, _) => second++;
+
+        Assert.Equal(1, first);
+        Assert.Equal(0, second);
     }
 
     [Fact]
