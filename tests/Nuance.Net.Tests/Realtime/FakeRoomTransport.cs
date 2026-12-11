@@ -1,0 +1,110 @@
+using System.Text;
+using System.Text.Json.Nodes;
+using Nuance.Net.Realtime;
+using Nuance.Net.Realtime.Transport;
+
+namespace Nuance.Net.Tests.Realtime;
+
+internal sealed record SentMessage(string Topic, string Text, bool AsTextStream)
+{
+    public JsonObject Json => (JsonObject)JsonNode.Parse(Text)!;
+}
+
+internal sealed class FakeRoomTransport : IRoomTransport
+{
+    private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(10);
+
+    private readonly Lock _gate = new();
+    private readonly List<SentMessage> _sent = [];
+    private readonly List<(int Count, TaskCompletionSource Signal)> _waiters = [];
+
+    public event EventHandler<RoomDataReceivedEventArgs>? DataReceived;
+
+    public event EventHandler<RoomDisconnectedEventArgs>? Disconnected;
+
+    public bool HasSubscribers => DataReceived is not null || Disconnected is not null;
+
+    public int DisconnectCalls { get; private set; }
+
+    public IReadOnlyList<SentMessage> Sent
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return [.. _sent];
+            }
+        }
+    }
+
+    public Task PublishDataAsync(string topic, ReadOnlyMemory<byte> payload, CancellationToken cancellationToken = default)
+    {
+        Record(new SentMessage(topic, Encoding.UTF8.GetString(payload.Span), AsTextStream: false));
+        return Task.CompletedTask;
+    }
+
+    public Task SendTextStreamAsync(string topic, string text, CancellationToken cancellationToken = default)
+    {
+        Record(new SentMessage(topic, text, AsTextStream: true));
+        return Task.CompletedTask;
+    }
+
+    public Task DisconnectAsync(CancellationToken cancellationToken = default)
+    {
+        DisconnectCalls++;
+        return Task.CompletedTask;
+    }
+
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+
+    public void Receive(string topic, string json) =>
+        DataReceived?.Invoke(this, new RoomDataReceivedEventArgs(topic, Encoding.UTF8.GetBytes(json), null));
+
+    public void ReceiveEvent(string json) => Receive(NuanceLiveTopics.Events, json);
+
+    public void RaiseDisconnected(string? reason = null) =>
+        Disconnected?.Invoke(this, new RoomDisconnectedEventArgs(reason));
+
+    public async Task<IReadOnlyList<SentMessage>> WaitForSentAsync(int count)
+    {
+        TaskCompletionSource signal;
+        lock (_gate)
+        {
+            if (_sent.Count >= count)
+            {
+                return [.. _sent];
+            }
+
+            signal = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            _waiters.Add((count, signal));
+        }
+
+        await signal.Task.WaitAsync(Timeout);
+        return Sent;
+    }
+
+    private void Record(SentMessage message)
+    {
+        lock (_gate)
+        {
+            _sent.Add(message);
+            foreach (var waiter in _waiters.Where(w => _sent.Count >= w.Count).ToList())
+            {
+                waiter.Signal.TrySetResult();
+                _waiters.Remove(waiter);
+            }
+        }
+    }
+}
+
+internal sealed class SteppingTimeProvider(params DateTimeOffset[] times) : TimeProvider
+{
+    private int _next;
+
+    public override DateTimeOffset GetUtcNow() => times[Math.Min(Interlocked.Increment(ref _next) - 1, times.Length - 1)];
+}
+
+internal static class TestTimeouts
+{
+    public static readonly TimeSpan Wait = TimeSpan.FromSeconds(10);
+}
