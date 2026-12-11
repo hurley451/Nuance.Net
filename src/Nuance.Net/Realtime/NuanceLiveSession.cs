@@ -32,8 +32,12 @@ public sealed class NuanceLiveSession : IAsyncDisposable
     private readonly SemaphoreSlim _sendGate = new(1, 1);
     private readonly CancellationTokenSource _lifetime = new();
     private readonly CancellationToken _stopping;
+    private const int MaxRememberedCallIds = 1_024;
+
     private readonly Lock _toolGate = new();
     private readonly Dictionary<string, ToolRound> _openRounds = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _finishedCallIds = new(StringComparer.Ordinal);
+    private readonly Queue<string> _finishedOrder = new();
     private readonly Dictionary<string, PendingCall> _calls = new(StringComparer.Ordinal);
     private readonly TaskCompletionSource<SessionStartedEvent> _started = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly TaskCompletionSource<SessionClosedEvent?> _closed = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -323,16 +327,18 @@ public sealed class NuanceLiveSession : IAsyncDisposable
     /// <param name="output">The result.</param>
     /// <param name="reply">Whether the persona speaks about the result.</param>
     /// <param name="cancellationToken">
-    /// Not observed: a recorded result is not withdrawn, and a complete round's results are sent even when this is
-    /// cancelled, unless the session is disposed.
+    /// Stops waiting for the send. A recorded result is not withdrawn, and a complete round's results are still sent
+    /// unless the session is disposed.
     /// </param>
     /// <exception cref="ArgumentException">
-    /// The call is unknown, its round was already sent or failed, or the output is over 24,000 characters or has more
-    /// than 4 images.
+    /// The call is unknown, or the output is over 24,000 characters or has more than 4 images.
     /// </exception>
-    /// <exception cref="InvalidOperationException">The call already has a result, or the session has not started.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The call already has a result, its round was already sent or failed, or the session has not started.
+    /// </exception>
     /// <remarks>
     /// When sending the round's results fails, <see cref="BackgroundError"/> is raised and the exception is rethrown.
+    /// A round whose send failed is not sent again.
     /// </remarks>
     public Task SendToolResultAsync(
         string callId,
@@ -347,10 +353,18 @@ public sealed class NuanceLiveSession : IAsyncDisposable
 
         if (!TryRecordResult(callId, output, reply, out var batch))
         {
-            throw new ArgumentException($"No tool call has the id '{callId}'.", nameof(callId));
+            bool finished;
+            lock (_toolGate)
+            {
+                finished = _finishedCallIds.Contains(callId);
+            }
+
+            throw finished
+                ? new InvalidOperationException($"The tool call '{callId}' was already answered or its round failed.")
+                : new ArgumentException($"No tool call has the id '{callId}'.", nameof(callId));
         }
 
-        return batch is null ? Task.CompletedTask : SendTakenResultsAsync(batch);
+        return batch is null ? Task.CompletedTask : SendTakenResultsAsync(batch).WaitAsync(cancellationToken);
     }
 
     /// <summary>
@@ -555,7 +569,7 @@ public sealed class NuanceLiveSession : IAsyncDisposable
 
     private ToolCall? TrackToolCall(ToolCall? call)
     {
-        if (call is null || _calls.ContainsKey(call.CallId))
+        if (call is null || _calls.ContainsKey(call.CallId) || _finishedCallIds.Contains(call.CallId))
         {
             return null;
         }
@@ -670,6 +684,14 @@ public sealed class NuanceLiveSession : IAsyncDisposable
         foreach (var pending in round.Calls)
         {
             _calls.Remove(pending.Call.CallId);
+            if (_finishedCallIds.Add(pending.Call.CallId))
+            {
+                _finishedOrder.Enqueue(pending.Call.CallId);
+                if (_finishedOrder.Count > MaxRememberedCallIds)
+                {
+                    _finishedCallIds.Remove(_finishedOrder.Dequeue());
+                }
+            }
         }
     }
 
