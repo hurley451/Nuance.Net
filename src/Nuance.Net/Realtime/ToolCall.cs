@@ -8,8 +8,17 @@ namespace Nuance.Net.Realtime;
 /// </summary>
 public sealed class ToolCall
 {
-    private ToolCall(string callId, string name, string argumentsJson, string delegationId)
+    /// <summary>Creates a call, for tests and for hosts that receive tool calls some other way.</summary>
+    /// <param name="callId">The call's id.</param>
+    /// <param name="name">The tool's name.</param>
+    /// <param name="argumentsJson">The arguments as a JSON string; parsed into <see cref="Arguments"/> when it is an object.</param>
+    /// <param name="delegationId">The tool request the call belongs to.</param>
+    public ToolCall(string callId, string name, string argumentsJson, string delegationId)
     {
+        ArgumentException.ThrowIfNullOrEmpty(callId);
+        ArgumentNullException.ThrowIfNull(name);
+        ArgumentNullException.ThrowIfNull(argumentsJson);
+        ArgumentNullException.ThrowIfNull(delegationId);
         CallId = callId;
         Name = name;
         ArgumentsJson = argumentsJson;

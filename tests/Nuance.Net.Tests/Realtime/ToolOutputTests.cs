@@ -34,4 +34,15 @@ public sealed class ToolOutputTests
             """[{"type":"input_text","text":"The chart:"},{"type":"input_image","image_url":"data:image/png;base64,AAAA"}]""",
             output.ToWire().ToJsonString());
     }
+
+    [Fact]
+    public void AToolCallCanBeBuiltDirectly()
+    {
+        var call = new ToolCall("call_1", "list_repos", """{"filter":"web"}""", "del_1");
+        var unparsed = new ToolCall("call_2", "list_repos", "not json", "del_1");
+
+        Assert.Equal("web", call.Arguments!["filter"]!.GetValue<string>());
+        Assert.Null(unparsed.Arguments);
+        Assert.Throws<ArgumentException>(() => new ToolCall("", "list_repos", "{}", "del_1"));
+    }
 }

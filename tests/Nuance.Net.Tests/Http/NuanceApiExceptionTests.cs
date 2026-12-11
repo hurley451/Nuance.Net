@@ -108,6 +108,19 @@ public sealed class NuanceApiExceptionTests : IDisposable
     }
 
     [Fact]
+    public async Task NestedRetryAfterIsReadWhenTheTopLevelOneIsMissing()
+    {
+        _handler.Respond((HttpStatusCode)429, """
+            {"type":"error","error":{"type":"rate_limit_error","code":"rate_limited","message":"Slow down.","retry_after_seconds":12}}
+            """);
+
+        var exception = await Assert.ThrowsAsync<NuanceApiException>(() => _client.GetUsageAsync());
+
+        Assert.Equal("rate_limited", exception.Code);
+        Assert.Equal(TimeSpan.FromSeconds(12), exception.RetryAfter);
+    }
+
+    [Fact]
     public async Task NonJsonErrorBodyStillThrows()
     {
         _handler.Respond(() => new HttpResponseMessage(HttpStatusCode.BadGateway)

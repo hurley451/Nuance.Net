@@ -85,7 +85,9 @@ public sealed class NuanceApiException : Exception
         var code = ReadString(json, "code") ?? ReadString(error, "code");
         var detail = ReadString(json, "detail");
         var errorType = ReadString(error, "type");
-        var retryAfter = ReadSeconds(json, "retry_after_seconds") ?? ReadRetryAfterHeader(response.Headers.RetryAfter);
+        var retryAfter = ReadSeconds(json, "retry_after_seconds")
+            ?? ReadSeconds(error, "retry_after_seconds")
+            ?? ReadRetryAfterHeader(response.Headers.RetryAfter);
         var renewsAt = ReadString(json, "renews_at") is { } renews
             && DateTimeOffset.TryParse(renews, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var parsed)
                 ? parsed
