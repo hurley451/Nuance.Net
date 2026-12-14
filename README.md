@@ -1,157 +1,121 @@
 # Nuance.Net
 
-Unofficial .NET SDK for the [Nuance Labs](https://docs.nuancelabs.ai/) Live API.
+[![CI](https://github.com/hurley451/Nuance.Net/actions/workflows/ci.yml/badge.svg)](https://github.com/hurley451/Nuance.Net/actions/workflows/ci.yml)
+[![NuGet](https://img.shields.io/nuget/vpre/Nuance.Net?label=Nuance.Net)](https://www.nuget.org/packages/Nuance.Net)
+[![NuGet](https://img.shields.io/nuget/vpre/Nuance.Net.LiveKit?label=Nuance.Net.LiveKit)](https://www.nuget.org/packages/Nuance.Net.LiveKit)
+[![.NET 10](https://img.shields.io/badge/.NET-10-512BD4)](https://dotnet.microsoft.com/download/dotnet/10.0)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/hurley451/Nuance.Net/blob/main/LICENSE)
 
-| Package | What it holds |
+A .NET client for the [Nuance Labs](https://docs.nuancelabs.ai/) Live API. Mint session tokens on your server, run a
+Nuance Live conversation from a .NET app, and answer the persona's tool calls in C#.
+
+> **Unofficial.** This is a community project. It is not affiliated with or endorsed by Nuance Labs, and it is unrelated
+> to Nuance Communications. The Live API is in preview, and so is this SDK: names and shapes may change before 1.0.
+
+## Packages
+
+| Package | Contents |
 | --- | --- |
-| `Nuance.Net` | The HTTP routes, the Live event protocol, tool definitions and results. No media or LiveKit dependency. |
-| `Nuance.Net.LiveKit` | An `IRoomConnector` over [Livekit.Rtc.Dotnet](https://www.nuget.org/packages/Livekit.Rtc.Dotnet) that joins the conversation room's data channel. |
+| [`Nuance.Net`](https://www.nuget.org/packages/Nuance.Net) | HTTP clients for every API route, the Live event protocol, tool definitions and tool results. No dependencies outside .NET. |
+| [`Nuance.Net.LiveKit`](https://www.nuget.org/packages/Nuance.Net.LiveKit) | Joins the conversation's LiveKit room with [Livekit.Rtc.Dotnet](https://www.nuget.org/packages/Livekit.Rtc.Dotnet). |
 
-Targets .NET 10. The API is in preview and so is this SDK: names and shapes may change between versions.
+## Install
 
-## Server routes (API key)
+```bash
+dotnet add package Nuance.Net --prerelease
+dotnet add package Nuance.Net.LiveKit --prerelease
+```
 
-Keep the `nk_…` API key on your server. Mint a session token there and hand only the token to the page or app.
+Requires .NET 10. A server that only mints tokens or reads transcripts needs `Nuance.Net` alone; add
+`Nuance.Net.LiveKit` to run conversations from .NET.
+
+## Quickstart
+
+Mint a session token on your server with your API key (`nk_…`), and hand only the token to the page or app that runs
+the conversation:
 
 ```csharp
 using Nuance.Net;
-using Nuance.Net.Tools;
-using System.Text.Json.Nodes;
 
 using var http = new HttpClient();
 var server = new NuanceServerClient(http, Environment.GetEnvironmentVariable("NUANCE_API_KEY")!);
 
 var token = await server.CreateSessionTokenAsync(new CreateSessionTokenRequest
 {
-    Personality = new PersonalityChoice { PersonaId = Personas.Sam, SystemPrompt = "You help the user track orders." },
-    EndUserId = "user-123",
-    InterfaceSetup = new InterfaceSetup
+    Personality = new PersonalityChoice
     {
-        Delegation = Delegation.ForResponses(new ResponsesDelegation
-        {
-            Tools =
-            [
-                new NuanceTool
-                {
-                    Name = "find_order",
-                    Description = "Looks up an order by its number.",
-                    Parameters = JsonNode.Parse("""
-                        {"type":"object","properties":{"number":{"type":"string"}},"required":["number"]}
-                        """)!.AsObject(),
-                    Annotations = new ToolAnnotations { ReadOnlyHint = true },
-                },
-            ],
-        }),
+        PersonaId = Personas.Sam,
+        SystemPrompt = "You are Sam. You help the user track orders.",
     },
+    EndUserId = "user-123",
 });
 
-foreach (var warning in token.Warnings)
-{
-    Console.WriteLine(warning);
-}
+Console.WriteLine($"Token expires at {token.ExpiresAt:O}");
 ```
 
-`NuanceServerClient` also reads transcripts, lists active conversations, ends a conversation and reads usage.
-Errors throw `NuanceApiException` with the status, `code`, `detail`, retry delay and request id.
-
-## Running a conversation (session token)
-
-`NuanceLiveConversation` creates the conversation, polls its events (which keeps it alive), joins the room when it
-is admitted, and returns when it ends. Cancelling before the room is joined abandons the conversation; cancelling
-after hangs up and leaves the room.
+Run the conversation from .NET with that token, and answer the persona's tool calls:
 
 ```csharp
-using LiveKit.Rtc;
 using Nuance.Net;
 using Nuance.Net.LiveKit;
 using Nuance.Net.Realtime;
-using System.Text.Json.Nodes;
 
 using var http = new HttpClient();
-var client = new NuanceConversationClient(http, sessionToken);
-var conversation = new NuanceLiveConversation(client, new LiveKitRoomConnector());
+var conversation = new NuanceLiveConversation(
+    new NuanceConversationClient(http, sessionToken),
+    new LiveKitRoomConnector());
 
-AudioSource? microphone = null;
-conversation.RouteEventReceived += (_, e) => Console.WriteLine($"conversation: {e.Type}");
-conversation.SessionReady = async (session, transport, ct) =>
+conversation.SessionReady = (session, transport, ct) =>
 {
-    session.EventReceived += (_, e) => Console.WriteLine($"live: {e.Type}");
-    session.ToolHandler = (call, ct) => Task.FromResult(call.Name switch
-    {
-        "find_order" when call.Arguments?["number"]?.GetValue<string>() is { } number
-            => ToolOutput.Json(new JsonObject { ["number"] = number, ["status"] = "shipped" }),
-        _ => ToolOutput.Error("I can't do that."),
-    });
-    microphone = await PublishMicrophoneAsync(((LiveKitRoomTransport)transport).Room, ct);
+    session.ToolHandler = (call, ct) => Task.FromResult(ToolOutput.Error($"{call.Name} is not available."));
+    return Task.CompletedTask;
 };
 
-var ended = await conversation.RunAsync(cancellationToken);
-Console.WriteLine($"ended: {ended?.Reason}");
+var ended = await conversation.RunAsync();
+Console.WriteLine($"Conversation ended: {ended?.Reason}");
 ```
 
-`SessionReady` runs once the room is joined and before the session raises any event, so handlers set there see
-the session's first events. Events that arrive meanwhile are held and raised in order once it returns. For the
-same reason, do not await `session.Started` or send events inside `SessionReady`; send them once
-`SessionStartedEvent` arrives.
+The persona starts only once it hears a microphone track in the room; see
+[publishing a microphone](https://github.com/hurley451/Nuance.Net/blob/main/docs/conversations.md#the-microphone).
 
-### The microphone
+## Features
 
-`session.started` arrives only once the persona can hear the user's microphone, and may never come without one.
-The host must publish an audio track to the room and keep sending audio for the whole conversation, silence
-included. `NuanceLiveConversation` joins the room's data channel only; reach the LiveKit `Room` through
-`LiveKitRoomTransport.Room` in `SessionReady` and publish the track there. With Livekit.Rtc.Dotnet:
+- Every documented route: session tokens, conversations, the events feed, abandon and end, transcripts, active
+  conversations and usage.
+- Errors as `NuanceApiException`, with the status, error code, detail, retry delay and request id.
+- A conversation runner that creates the conversation, keeps its events feed open, joins the room once it is admitted
+  and returns when it ends.
+- The Live event protocol over any room transport: clock sync, `message.part` reassembly, typed events, and large
+  events sent as text streams.
+- Tool calls grouped by request and answered through one handler, with the documented result limits checked before
+  anything is sent.
 
-```csharp
-using LiveKit.Rtc;
+## Documentation
 
-static async Task<AudioSource> PublishMicrophoneAsync(Room room, CancellationToken ct)
-{
-    var microphone = new AudioSource(48_000, 1);
-    var track = LocalAudioTrack.Create("microphone", microphone);
-    var options = new TrackPublishOptions { Source = LiveKit.Proto.TrackSource.SourceMicrophone };
-    await room.LocalParticipant!.PublishTrackAsync(track, options, ct);
-    return microphone;
-}
-```
+- [Server routes](https://github.com/hurley451/Nuance.Net/blob/main/docs/server.md): tokens, transcripts, usage,
+  ending conversations, errors.
+- [Running a conversation](https://github.com/hurley451/Nuance.Net/blob/main/docs/conversations.md): the runner,
+  cancellation, publishing a microphone, single routes.
+- [The Live session](https://github.com/hurley451/Nuance.Net/blob/main/docs/live-session.md): events, tool calls,
+  sending events, custom transports.
+- [Nuance Labs API documentation](https://docs.nuancelabs.ai/)
 
-Then feed `microphone` 10 ms frames of 16-bit samples for as long as the conversation runs, for example
-`await microphone.CaptureFrameAsync(new AudioFrame(samples, 48_000, 1, 480), ct)`. Capture with echo cancellation
-on, or the persona hears itself through the speaker.
-
-`NuanceConversationClient` exposes the routes one by one as well: create, read, poll events (`GetEventsAsync`,
-`FollowAsync`) and abandon.
-
-## The Live session
-
-`NuanceLiveSession` speaks the event protocol over any `IRoomTransport`:
-
-- answers clock-sync pings and joins `message.part` series into whole events;
-- raises every event as a typed `LiveEvent` (`SessionStartedEvent`, `ResponseEvent`, `SessionClosedEvent`, …),
-  keeping the raw JSON;
-- tracks tool requests and turns each function call into a `ToolCall`, answered through `ToolHandler` or
-  `SendToolResultAsync`; the results of one request are sent together, followed by `response.create`;
-- sends events, as one packet when they fit and as a text stream when they do not: `CreateResponseAsync`,
-  `AppendAsync`, `SendUserMessageAsync`, `InterruptAsync`, `HoldFloorAsync`, `MuteUserAsync`, `SetToolsAsync`,
-  `CloseAsync`.
-
-`ToolOutput` checks the documented limits before anything is sent: 24,000 characters of text and at most four
-images per result.
-
-Create a session with `AutoStart = false` to set its handlers before any event is raised, then call `Start()`.
-
-Implement `IRoomConnector` and `IRoomTransport` to use another LiveKit client. A transport should hold packets that
-arrive before its first `DataReceived` subscriber and deliver them to it in order.
-
-## Building
+## Building from source
 
 ```bash
-dotnet build Nuance.Net.slnx
-```
-
-```bash
+git clone https://github.com/hurley451/Nuance.Net.git
+cd Nuance.Net
 dotnet test Nuance.Net.slnx
 ```
 
+The tests run offline; none of them call the live service.
+
+## Contributing
+
+Issues and pull requests are welcome; see [CONTRIBUTING.md](https://github.com/hurley451/Nuance.Net/blob/main/CONTRIBUTING.md).
+Report security problems as described in [SECURITY.md](https://github.com/hurley451/Nuance.Net/blob/main/SECURITY.md).
+Changes are listed in [CHANGELOG.md](https://github.com/hurley451/Nuance.Net/blob/main/CHANGELOG.md).
+
 ## License
 
-MIT
+[MIT](https://github.com/hurley451/Nuance.Net/blob/main/LICENSE)

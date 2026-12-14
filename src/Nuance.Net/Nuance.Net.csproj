@@ -2,8 +2,8 @@
 
   <PropertyGroup>
     <PackageId>Nuance.Net</PackageId>
-    <Description>Unofficial .NET SDK for the Nuance Live API: session tokens, conversations, transcripts, usage, and the realtime event protocol.</Description>
-    <PackageTags>nuance;nuancelabs;nuance-live;persona;livekit;realtime</PackageTags>
+    <Description>Unofficial .NET client for the Nuance Labs Live API: session tokens, conversations, transcripts, usage, and the Live event protocol with tool calls.</Description>
+    <PackageTags>nuance-labs;nuance-live;nuancelabs;persona;realtime;voice;conversation;sdk;client;livekit</PackageTags>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <IsPackable>true</IsPackable>
   </PropertyGroup>

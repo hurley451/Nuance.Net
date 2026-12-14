@@ -1,0 +1,22 @@
+name: Feature request
+description: Support for an API feature, or a change to the SDK.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What you want to do
+      description: The task you are trying to do, and what is missing or hard today.
+    validations:
+      required: true
+  - type: textarea
+    id: api
+    attributes:
+      label: Nuance Labs documentation
+      description: A link to the route, event or setting in the Nuance Labs documentation, if this is about an API feature.
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed API
+      description: How you would like to call it, if you have an idea.
+      render: csharp

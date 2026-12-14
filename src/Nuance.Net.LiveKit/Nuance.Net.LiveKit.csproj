@@ -2,8 +2,8 @@
 
   <PropertyGroup>
     <PackageId>Nuance.Net.LiveKit</PackageId>
-    <Description>LiveKit room transport for Nuance.Net, built on Livekit.Rtc.Dotnet.</Description>
-    <PackageTags>nuance;nuancelabs;nuance-live;livekit;webrtc</PackageTags>
+    <Description>LiveKit room connector and transport for Nuance.Net, built on Livekit.Rtc.Dotnet. Runs Nuance Labs Live conversations from .NET.</Description>
+    <PackageTags>nuance-labs;nuance-live;nuancelabs;livekit;webrtc;realtime;voice</PackageTags>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <IsPackable>true</IsPackable>
   </PropertyGroup>

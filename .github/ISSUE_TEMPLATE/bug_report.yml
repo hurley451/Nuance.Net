@@ -1,0 +1,42 @@
+name: Bug report
+description: Something in Nuance.Net does not work as documented.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Never paste an API key (`nk_…`) or a session token (`st_…`). Report security problems privately, as described in SECURITY.md.
+  - type: input
+    id: version
+    attributes:
+      label: Package version
+      description: Nuance.Net and, if used, Nuance.Net.LiveKit.
+      placeholder: 0.1.0-preview
+    validations:
+      required: true
+  - type: input
+    id: runtime
+    attributes:
+      label: .NET version and operating system
+      placeholder: .NET 10.0.1 on Ubuntu 24.04
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Code to reproduce
+      description: The smallest code that shows the problem.
+      render: csharp
+  - type: textarea
+    id: details
+    attributes:
+      label: Error details
+      description: Exception text, and for API errors the status, code and request id from NuanceApiException.
+      render: text
