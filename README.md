@@ -1,3 +1,5 @@
+![NuanceLabs.Net icon](https://raw.githubusercontent.com/hurley451/NuanceLabs.Net/main/assets/icon.png)
+
 # NuanceLabs.Net
 
 [![CI](https://github.com/hurley451/NuanceLabs.Net/actions/workflows/ci.yml/badge.svg)](https://github.com/hurley451/NuanceLabs.Net/actions/workflows/ci.yml)
