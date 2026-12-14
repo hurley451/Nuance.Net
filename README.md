@@ -1,6 +1,4 @@
-![NuanceLabs.Net icon](https://raw.githubusercontent.com/hurley451/NuanceLabs.Net/main/assets/icon.png)
-
-# NuanceLabs.Net
+# ![NuanceLabs.Net icon](https://raw.githubusercontent.com/hurley451/NuanceLabs.Net/main/assets/icon.svg) NuanceLabs.Net
 
 [![CI](https://github.com/hurley451/NuanceLabs.Net/actions/workflows/ci.yml/badge.svg)](https://github.com/hurley451/NuanceLabs.Net/actions/workflows/ci.yml)
 [![NuGet](https://img.shields.io/nuget/vpre/NuanceLabs.Net?label=NuanceLabs.Net)](https://www.nuget.org/packages/NuanceLabs.Net)
