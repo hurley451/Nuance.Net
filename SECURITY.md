@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Nuance.Net is in preview. Security fixes go into the latest release only.
+NuanceLabs.Net is in preview. Security fixes go into the latest release only.
 
 | Version | Supported |
 | --- | --- |
@@ -12,7 +12,7 @@ Nuance.Net is in preview. Security fixes go into the latest release only.
 ## Reporting a vulnerability
 
 Report vulnerabilities privately through GitHub: on the repository's
-[Security tab](https://github.com/hurley451/Nuance.Net/security), choose **Report a vulnerability**. Do not open a
+[Security tab](https://github.com/hurley451/NuanceLabs.Net/security), choose **Report a vulnerability**. Do not open a
 public issue.
 
 Include the package version, what an attacker could do, and the steps or code to reproduce it. Never include a real

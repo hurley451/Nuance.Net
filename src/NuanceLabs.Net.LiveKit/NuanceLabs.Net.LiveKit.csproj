@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <PackageId>NuanceLabs.Net.LiveKit</PackageId>
+    <Description>LiveKit room connector and transport for NuanceLabs.Net, built on Livekit.Rtc.Dotnet. Runs Nuance Labs Live conversations from .NET.</Description>
+    <PackageTags>nuance-labs;nuance-live;nuancelabs;livekit;webrtc;realtime;voice</PackageTags>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <IsPackable>true</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="../../README.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../NuanceLabs.Net/NuanceLabs.Net.csproj" />
+    <PackageReference Include="Livekit.Rtc.Dotnet" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="NuanceLabs.Net.LiveKit.Tests" />
+  </ItemGroup>
+
+</Project>

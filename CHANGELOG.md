@@ -13,6 +13,6 @@ All notable changes to this project are listed here. The format follows
 - `NuanceLiveConversation`: runs a conversation from creation to its end, joining the room when it is admitted.
 - `NuanceLiveSession`: the Live event protocol over any room transport, with typed events, tool calls and the
   documented tool result limits.
-- `Nuance.Net.LiveKit`: a room connector and transport built on Livekit.Rtc.Dotnet.
+- `NuanceLabs.Net.LiveKit`: a room connector and transport built on Livekit.Rtc.Dotnet.
 
-[Unreleased]: https://github.com/hurley451/Nuance.Net/commits/main
+[Unreleased]: https://github.com/hurley451/NuanceLabs.Net/commits/main

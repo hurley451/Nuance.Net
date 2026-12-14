@@ -12,8 +12,8 @@ Bug reports, fixes and support for new API features are welcome.
 You need the .NET SDK version named in [`global.json`](global.json) (10.0.301 or a later feature band).
 
 ```bash
-dotnet build Nuance.Net.slnx
-dotnet test Nuance.Net.slnx
+dotnet build NuanceLabs.Net.slnx
+dotnet test NuanceLabs.Net.slnx
 ```
 
 Tests must run offline. Use the fakes in the test projects; never call the live API or commit an API key or session
@@ -23,7 +23,7 @@ token.
 
 - Warnings are errors, and the .NET analyzers run at `latest-recommended`. The build must pass with no warnings.
 - Every public type and member has XML documentation; the build fails without it.
-- Keep `Nuance.Net` free of package dependencies. Anything that needs LiveKit belongs in `Nuance.Net.LiveKit`.
+- Keep `NuanceLabs.Net` free of package dependencies. Anything that needs LiveKit belongs in `NuanceLabs.Net.LiveKit`.
 - Match the API's names and limits as the [Nuance Labs documentation](https://docs.nuancelabs.ai/) states them, and
   link the page in the pull request when you add or change an API feature.
 - Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/): `feat:`, `fix:`, `docs:`,

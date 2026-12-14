@@ -29,16 +29,16 @@ jobs:
           global-json-file: global.json
 
       - name: Restore
-        run: dotnet restore Nuance.Net.slnx
+        run: dotnet restore NuanceLabs.Net.slnx
 
       - name: Build
-        run: dotnet build Nuance.Net.slnx --configuration Release --no-restore -p:ContinuousIntegrationBuild=true
+        run: dotnet build NuanceLabs.Net.slnx --configuration Release --no-restore -p:ContinuousIntegrationBuild=true
 
       - name: Test
-        run: dotnet test Nuance.Net.slnx --configuration Release --no-build
+        run: dotnet test NuanceLabs.Net.slnx --configuration Release --no-build
 
       - name: Pack
-        run: dotnet pack Nuance.Net.slnx --configuration Release --no-build --output artifacts
+        run: dotnet pack NuanceLabs.Net.slnx --configuration Release --no-build --output artifacts
 
       - name: Upload packages
         if: matrix.os == 'ubuntu-latest'
