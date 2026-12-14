@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <PackageId>NuanceLabs.Net.LiveKit</PackageId>
-    <Description>LiveKit room connector and transport for NuanceLabs.Net, built on Livekit.Rtc.Dotnet. Runs Nuance Labs Live conversations from .NET.</Description>
+    <Description>LiveKit room connector and transport for NuanceLabs.Net, built on Livekit.Rtc.Dotnet. Runs Nuance Labs Live conversations from .NET. A community project, not affiliated with or endorsed by Nuance Labs, Inc.</Description>
     <PackageTags>nuance-labs;nuance-live;nuancelabs;livekit;webrtc;realtime;voice</PackageTags>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <IsPackable>true</IsPackable>

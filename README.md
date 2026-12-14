@@ -9,8 +9,10 @@
 A .NET client for the [Nuance Labs](https://docs.nuancelabs.ai/) Live API. Mint session tokens on your server, run a
 Nuance Live conversation from a .NET app, and answer the persona's tool calls in C#.
 
-> **Unofficial.** This is a community project. It is not affiliated with or endorsed by Nuance Labs, and it is unrelated
-> to Nuance Communications. The Live API is in preview, and so is this SDK: names and shapes may change before 1.0.
+> **Unofficial and independent.** NuanceLabs.Net is a community project. It is not affiliated with, endorsed by,
+> sponsored by or supported by Nuance Labs, Inc., and it is unrelated to Nuance Communications, Inc. For support with
+> the Live API itself, contact Nuance Labs. The Live API is in preview, and so is this SDK: names and shapes may change
+> before 1.0.
 
 ## Packages
 
@@ -119,3 +121,10 @@ Changes are listed in [CHANGELOG.md](https://github.com/hurley451/NuanceLabs.Net
 ## License
 
 [MIT](https://github.com/hurley451/NuanceLabs.Net/blob/main/LICENSE)
+
+## Trademarks
+
+Nuance Labs, Nuance Live, and the related names and logos are trademarks of Nuance Labs, Inc. Nuance Communications is
+a trademark of its owner, and other names are the property of their respective owners. They appear here only to
+identify the API this library works with. Their use does not imply any affiliation with, or endorsement by, their
+owners. The NuanceLabs.Net icon and artwork were made for this project and are not Nuance Labs logos.

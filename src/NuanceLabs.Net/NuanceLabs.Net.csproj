@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <PackageId>NuanceLabs.Net</PackageId>
-    <Description>Unofficial .NET client for the Nuance Labs Live API: session tokens, conversations, transcripts, usage, and the Live event protocol with tool calls.</Description>
+    <Description>Unofficial .NET client for the Nuance Labs Live API: session tokens, conversations, transcripts, usage, and the Live event protocol with tool calls. A community project, not affiliated with or endorsed by Nuance Labs, Inc.</Description>
     <PackageTags>nuance-labs;nuance-live;nuancelabs;persona;realtime;voice;conversation;sdk;client;livekit</PackageTags>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <IsPackable>true</IsPackable>
