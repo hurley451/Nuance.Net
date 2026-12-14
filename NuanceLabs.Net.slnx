@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/NuanceLabs.Net.LiveKit/NuanceLabs.Net.LiveKit.csproj" />
+    <Project Path="src/NuanceLabs.Net/NuanceLabs.Net.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/NuanceLabs.Net.LiveKit.Tests/NuanceLabs.Net.LiveKit.Tests.csproj" />
+    <Project Path="tests/NuanceLabs.Net.Tests/NuanceLabs.Net.Tests.csproj" />
+  </Folder>
+</Solution>

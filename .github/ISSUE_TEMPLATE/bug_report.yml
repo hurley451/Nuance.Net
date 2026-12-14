@@ -1,5 +1,5 @@
 name: Bug report
-description: Something in Nuance.Net does not work as documented.
+description: Something in NuanceLabs.Net does not work as documented.
 labels: [bug]
 body:
   - type: markdown
@@ -10,7 +10,7 @@ body:
     id: version
     attributes:
       label: Package version
-      description: Nuance.Net and, if used, Nuance.Net.LiveKit.
+      description: NuanceLabs.Net and, if used, NuanceLabs.Net.LiveKit.
       placeholder: 0.1.0-preview
     validations:
       required: true

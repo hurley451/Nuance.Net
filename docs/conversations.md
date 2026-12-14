@@ -6,9 +6,9 @@ returns the `EndedEvent` when it ends.
 
 ```csharp
 using LiveKit.Rtc;
-using Nuance.Net;
-using Nuance.Net.LiveKit;
-using Nuance.Net.Realtime;
+using NuanceLabs.Net;
+using NuanceLabs.Net.LiveKit;
+using NuanceLabs.Net.Realtime;
 using System.Text.Json.Nodes;
 
 using var http = new HttpClient();

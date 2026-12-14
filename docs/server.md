@@ -4,7 +4,7 @@
 the key must never reach a browser or an app.
 
 ```csharp
-using Nuance.Net;
+using NuanceLabs.Net;
 
 using var http = new HttpClient();
 var server = new NuanceServerClient(http, Environment.GetEnvironmentVariable("NUANCE_API_KEY")!);
@@ -18,8 +18,8 @@ A session token (`st_…`) starts one conversation. What you put in the request 
 persona, its prompt, the tools and your id for the person.
 
 ```csharp
-using Nuance.Net;
-using Nuance.Net.Tools;
+using NuanceLabs.Net;
+using NuanceLabs.Net.Tools;
 using System.Text.Json.Nodes;
 
 var token = await server.CreateSessionTokenAsync(new CreateSessionTokenRequest

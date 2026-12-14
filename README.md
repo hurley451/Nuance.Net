@@ -1,10 +1,10 @@
-# Nuance.Net
+# NuanceLabs.Net
 
-[![CI](https://github.com/hurley451/Nuance.Net/actions/workflows/ci.yml/badge.svg)](https://github.com/hurley451/Nuance.Net/actions/workflows/ci.yml)
-[![NuGet](https://img.shields.io/nuget/vpre/Nuance.Net?label=Nuance.Net)](https://www.nuget.org/packages/Nuance.Net)
-[![NuGet](https://img.shields.io/nuget/vpre/Nuance.Net.LiveKit?label=Nuance.Net.LiveKit)](https://www.nuget.org/packages/Nuance.Net.LiveKit)
+[![CI](https://github.com/hurley451/NuanceLabs.Net/actions/workflows/ci.yml/badge.svg)](https://github.com/hurley451/NuanceLabs.Net/actions/workflows/ci.yml)
+[![NuGet](https://img.shields.io/nuget/vpre/NuanceLabs.Net?label=NuanceLabs.Net)](https://www.nuget.org/packages/NuanceLabs.Net)
+[![NuGet](https://img.shields.io/nuget/vpre/NuanceLabs.Net.LiveKit?label=NuanceLabs.Net.LiveKit)](https://www.nuget.org/packages/NuanceLabs.Net.LiveKit)
 [![.NET 10](https://img.shields.io/badge/.NET-10-512BD4)](https://dotnet.microsoft.com/download/dotnet/10.0)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/hurley451/Nuance.Net/blob/main/LICENSE)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/hurley451/NuanceLabs.Net/blob/main/LICENSE)
 
 A .NET client for the [Nuance Labs](https://docs.nuancelabs.ai/) Live API. Mint session tokens on your server, run a
 Nuance Live conversation from a .NET app, and answer the persona's tool calls in C#.
@@ -16,18 +16,18 @@ Nuance Live conversation from a .NET app, and answer the persona's tool calls in
 
 | Package | Contents |
 | --- | --- |
-| [`Nuance.Net`](https://www.nuget.org/packages/Nuance.Net) | HTTP clients for every API route, the Live event protocol, tool definitions and tool results. No dependencies outside .NET. |
-| [`Nuance.Net.LiveKit`](https://www.nuget.org/packages/Nuance.Net.LiveKit) | Joins the conversation's LiveKit room with [Livekit.Rtc.Dotnet](https://www.nuget.org/packages/Livekit.Rtc.Dotnet). |
+| [`NuanceLabs.Net`](https://www.nuget.org/packages/NuanceLabs.Net) | HTTP clients for every API route, the Live event protocol, tool definitions and tool results. No dependencies outside .NET. |
+| [`NuanceLabs.Net.LiveKit`](https://www.nuget.org/packages/NuanceLabs.Net.LiveKit) | Joins the conversation's LiveKit room with [Livekit.Rtc.Dotnet](https://www.nuget.org/packages/Livekit.Rtc.Dotnet). |
 
 ## Install
 
 ```bash
-dotnet add package Nuance.Net --prerelease
-dotnet add package Nuance.Net.LiveKit --prerelease
+dotnet add package NuanceLabs.Net --prerelease
+dotnet add package NuanceLabs.Net.LiveKit --prerelease
 ```
 
-Requires .NET 10. A server that only mints tokens or reads transcripts needs `Nuance.Net` alone; add
-`Nuance.Net.LiveKit` to run conversations from .NET.
+Requires .NET 10. A server that only mints tokens or reads transcripts needs `NuanceLabs.Net` alone; add
+`NuanceLabs.Net.LiveKit` to run conversations from .NET.
 
 ## Quickstart
 
@@ -35,7 +35,7 @@ Mint a session token on your server with your API key (`nk_…`), and hand only 
 the conversation:
 
 ```csharp
-using Nuance.Net;
+using NuanceLabs.Net;
 
 using var http = new HttpClient();
 var server = new NuanceServerClient(http, Environment.GetEnvironmentVariable("NUANCE_API_KEY")!);
@@ -56,9 +56,9 @@ Console.WriteLine($"Token expires at {token.ExpiresAt:O}");
 Run the conversation from .NET with that token, and answer the persona's tool calls:
 
 ```csharp
-using Nuance.Net;
-using Nuance.Net.LiveKit;
-using Nuance.Net.Realtime;
+using NuanceLabs.Net;
+using NuanceLabs.Net.LiveKit;
+using NuanceLabs.Net.Realtime;
 
 using var http = new HttpClient();
 var conversation = new NuanceLiveConversation(
@@ -76,7 +76,7 @@ Console.WriteLine($"Conversation ended: {ended?.Reason}");
 ```
 
 The persona starts only once it hears a microphone track in the room; see
-[publishing a microphone](https://github.com/hurley451/Nuance.Net/blob/main/docs/conversations.md#the-microphone).
+[publishing a microphone](https://github.com/hurley451/NuanceLabs.Net/blob/main/docs/conversations.md#the-microphone).
 
 ## Features
 
@@ -92,30 +92,30 @@ The persona starts only once it hears a microphone track in the room; see
 
 ## Documentation
 
-- [Server routes](https://github.com/hurley451/Nuance.Net/blob/main/docs/server.md): tokens, transcripts, usage,
+- [Server routes](https://github.com/hurley451/NuanceLabs.Net/blob/main/docs/server.md): tokens, transcripts, usage,
   ending conversations, errors.
-- [Running a conversation](https://github.com/hurley451/Nuance.Net/blob/main/docs/conversations.md): the runner,
+- [Running a conversation](https://github.com/hurley451/NuanceLabs.Net/blob/main/docs/conversations.md): the runner,
   cancellation, publishing a microphone, single routes.
-- [The Live session](https://github.com/hurley451/Nuance.Net/blob/main/docs/live-session.md): events, tool calls,
+- [The Live session](https://github.com/hurley451/NuanceLabs.Net/blob/main/docs/live-session.md): events, tool calls,
   sending events, custom transports.
 - [Nuance Labs API documentation](https://docs.nuancelabs.ai/)
 
 ## Building from source
 
 ```bash
-git clone https://github.com/hurley451/Nuance.Net.git
-cd Nuance.Net
-dotnet test Nuance.Net.slnx
+git clone https://github.com/hurley451/NuanceLabs.Net.git
+cd NuanceLabs.Net
+dotnet test NuanceLabs.Net.slnx
 ```
 
 The tests run offline; none of them call the live service.
 
 ## Contributing
 
-Issues and pull requests are welcome; see [CONTRIBUTING.md](https://github.com/hurley451/Nuance.Net/blob/main/CONTRIBUTING.md).
-Report security problems as described in [SECURITY.md](https://github.com/hurley451/Nuance.Net/blob/main/SECURITY.md).
-Changes are listed in [CHANGELOG.md](https://github.com/hurley451/Nuance.Net/blob/main/CHANGELOG.md).
+Issues and pull requests are welcome; see [CONTRIBUTING.md](https://github.com/hurley451/NuanceLabs.Net/blob/main/CONTRIBUTING.md).
+Report security problems as described in [SECURITY.md](https://github.com/hurley451/NuanceLabs.Net/blob/main/SECURITY.md).
+Changes are listed in [CHANGELOG.md](https://github.com/hurley451/NuanceLabs.Net/blob/main/CHANGELOG.md).
 
 ## License
 
-[MIT](https://github.com/hurley451/Nuance.Net/blob/main/LICENSE)
+[MIT](https://github.com/hurley451/NuanceLabs.Net/blob/main/LICENSE)

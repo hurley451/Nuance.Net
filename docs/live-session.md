@@ -59,8 +59,8 @@ to set its handlers before any event is raised, then call `Start()`.
 
 ## Custom transports
 
-`Nuance.Net` has no LiveKit dependency. To use another LiveKit client, implement these interfaces from the
-`Nuance.Net.Realtime.Transport` namespace:
+`NuanceLabs.Net` has no LiveKit dependency. To use another LiveKit client, implement these interfaces from the
+`NuanceLabs.Net.Realtime.Transport` namespace:
 
 - `IRoomConnector`: joins the room from a `RoomJoinInfo` (the LiveKit URL and participant token) and returns a
   transport.
